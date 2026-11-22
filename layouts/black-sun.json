@@ -26,46 +26,78 @@
           "type": "column",
           "children": [
             {
-              "id": "spaces",
-              "type": "block",
-              "content": {
-                "mod": "spaces-tree"
-              },
+              "id": "lists",
+              "type": "stack",
+              "children": [
+                {
+                  "id": "spaces",
+                  "type": "block",
+                  "content": {
+                    "mod": "spaces-tree"
+                  },
+                  "size": {
+                    "weight": 1
+                  }
+                },
+                {
+                  "id": "agents",
+                  "type": "block",
+                  "content": {
+                    "mod": "agents-list"
+                  },
+                  "size": {
+                    "weight": 1
+                  }
+                }
+              ],
+              "active": "spaces",
               "size": {
                 "weight": 1
               },
               "min": 90
             },
             {
-              "id": "agents",
-              "type": "block",
-              "content": {
-                "mod": "agents-list"
-              },
+              "id": "tools",
+              "type": "row",
+              "children": [
+                {
+                  "id": "skills",
+                  "type": "block",
+                  "content": {
+                    "mod": "skill-tree"
+                  },
+                  "size": {
+                    "weight": 1
+                  }
+                },
+                {
+                  "id": "mcps",
+                  "type": "block",
+                  "content": {
+                    "mod": "mcp-tree"
+                  },
+                  "size": {
+                    "weight": 1
+                  }
+                },
+                {
+                  "id": "usage-head",
+                  "type": "block",
+                  "content": {
+                    "mod": "weekly-usage",
+                    "props": {
+                      "head": true
+                    }
+                  },
+                  "size": {
+                    "weight": 1.2999999523162842
+                  }
+                }
+              ],
               "size": {
-                "weight": 1
+                "px": 33
               },
-              "min": 41
-            },
-            {
-              "id": "skills",
-              "type": "block",
-              "content": {
-                "mod": "skill-tree"
-              },
-              "size": {
-                "px": 32
-              }
-            },
-            {
-              "id": "mcps",
-              "type": "block",
-              "content": {
-                "mod": "mcp-tree"
-              },
-              "size": {
-                "px": 32
-              }
+              "resizable": false
             },
             {
               "id": "usage",
@@ -74,7 +106,7 @@
                 "mod": "weekly-usage"
               },
               "size": {
-                "px": 124
+                "px": 48
               }
             }
           ]
@@ -94,7 +126,7 @@
         }
       ],
       "size": {
-        "px": 268
+        "px": 297
       },
       "min": 44,
       "max": 480,
@@ -174,7 +206,7 @@
                   },
                   "focus": {
                     "width": 2,
-                    "color": "#8b7cf6"
+                    "color": "#8a94a6"
                   },
                   "radius": 0,
                   "gap": 8,
@@ -263,6 +295,10 @@
     }
   ],
   "background": "canvas",
+  "theme": {
+    "light": "black-sun-gruvbox-light",
+    "dark": "graphite"
+  },
   "terminal_padding": [
     14,
     12

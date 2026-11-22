@@ -9,26 +9,28 @@
 
 ## What it does
 
-black-sun turns Herdr into a control room for Claude Code and Codex agents. Every space (a project, a branch, a worktree) is a box in the sidebar with its agents and terminals inside, each named after what it is doing. A glow on the right of each row tells you at a glance who is working, who is done and who is waiting for you, and ⌘1–9 jump to any of them from anywhere.
+black-sun turns Herdr into a control room for Claude Code and Codex agents. Every space (a project, a branch, a worktree) is a box in the sidebar with its agents and terminals inside, each named after what it is doing. A character at the right of each row tells you at a glance who is working, who is done and who is waiting for you, and ⌘1–9 jump to any of them from anywhere.
 
-A grid view puts terminals from different spaces next to each other, in any arrangement of rows and columns, so you can watch several agents at once. Two buttons in the sidebar show exactly which skills and MCP servers each agent has loaded and where they come from. Bars at the bottom show how much of your weekly Claude and Codex limits is used.
+A grid view puts terminals from different spaces next to each other, in any arrangement of rows and columns, so you can watch several agents at once. A row in the sidebar shows exactly which skills and MCP servers each agent has loaded and where they come from, and how much of your weekly Claude and Codex limits is used.
 
 This is how I like to run my agents, so it is built around my own workflow. It has some features I think are cool, and I will keep changing it as it suits me.
 
-It is a layout plus eleven small mods. Installing it leaves your own layouts and mods as they are, and `Ctrl+Shift+L` switches back.
+It is a layout plus thirteen small mods. Installing it leaves your own layouts and mods as they are, and `Ctrl+Shift+L` switches back.
 
 ## What it looks like
 
 ![The sidebar with four spaces, their agents and status glows, and the tab bar](assets/screens/sidebar-and-tabs.png)
 
-*Spaces as boxes with their agents and terminals. The focused agent fades from its space's color into the highlight; yellow is working, blue is done, red needs you.*
+*Spaces as boxes with their agents and terminals. The focused agent is tinted in the highlight color; what each agent is doing shows at the right of its row.*
 
 | | |
 |---|---|
 | ![Grid view: four terminals from three spaces](assets/screens/grid-view.png) | ![Arranging the grid by dragging a tile](assets/screens/arrange.png) |
 | *Grid view: terminals from three spaces, one of them a full-height column.* | *Arrange: drag a tile; the see-through tile shows where it lands.* |
 | ![The settings window with color palettes and a color picker](assets/screens/settings-colors.png) | ![A space's right-click menu](assets/screens/space-menu.png) |
-| *Settings: palettes, the highlight color, gradients and the status glow.* | *A space's menu: start an agent there, worktrees, grid view, tags.* |
+| *Settings: palettes, the highlight color, gradients and the status glow.* | *A space's menu.* |
+
+The screenshots are from an earlier version: the sidebar, the space menu and the status marks have changed since.
 
 ## Install
 
@@ -46,100 +48,100 @@ For the hotkeys, open black-sun's settings (the gear in the Spaces header) and c
 
 ### Spaces, agents and terminals
 
-- **Each space is a box** in the sidebar with its agents and plain terminals inside. Chevrons fold one space, or all of them down to just the spaces.
-- **Each row** shows its number, its icon and name, and right after the name how long it has been in its current state.
+- **Each space is a box** in the sidebar with its agents and plain terminals inside. Double-click a space to fold it; the chevron in the header folds all of them down to just the spaces. A space with more than one agent or terminal shows how many after its name.
+- **Spaces | Agents.** The top of the sidebar switches between the spaces and Herdr's Agents list (sorted by priority or grouped by space).
+- **Each row** shows its number, its icon and name, and at its right end what the agent is doing, or how long it has been resting.
 - **Numbers you can jump to.** Rows count 1, 2, 3… down the whole sidebar, so ⌘3 is the same agent wherever you are. A setting counts them per space instead.
-- **Spaces that stay.** Closing a space's last terminal or agent leaves the space, empty, with an **Add terminal or agent** button, until you close the space itself.
+- **A "new" dialog.** ⌘N (or a space's **Add to space**) adds a terminal or an agent to the space you're in; ⌘S (or **+** in the Spaces header) starts a new space with one. Pick what to start by its number, then the folder: the five used most recently, or **Choose another folder…** for Finder's folder picker. A new space is named as you type, or `temp-1`, `temp-2`… when you just press Enter.
+- **Spaces that stay.** Closing a space's last terminal or agent leaves the space, empty, and asks whether to close it too (Enter closes it, Esc keeps it).
 - **Drag a space to reorder.** The space goes faint, a small card follows the pointer, and a slot with its name shows where it will land: above or below the space you're over.
 - **Worktrees** sit under their checkout, and spaces on other machines are grouped under the machine.
-- **A foldable Agents list.** Herdr's Agents list, sorted by priority or grouped by space; its chevron folds it down to its header to give Spaces the room.
 
 ### Status and focus at a glance
 
-- **Status is a glow** coming in from the right edge of a row, in place of spinners and dots: yellow while an agent works (slowly pulsing), blue when it's done, red when it needs you, a faint gray when idle.
-- **The focused one stands out.** The agent or terminal with the keyboard is tinted in a highlight color you choose, starting in its space's color and fading into the highlight. Its pane and its space's box have their border in that color.
-- **The same everywhere.** Sidebar rows, the tab bar's tabs and grid view's card titles are all drawn the same way.
+- **Status is one character** at the right of a row and on its tab: braille dots going around while an agent works, a sonar ping when it needs you, a check mark that glints now and then when it's done. A resting agent shows how long it has been resting.
+- **The focused one stands out.** The agent or terminal with the keyboard is tinted in a highlight color you choose. Its pane and its space's box have their border in that color.
+- **Glows and gradients, if you like them.** Settings can show status as a glow coming in from the right edge (yellow working, blue done, red needs you, gray idle; working ones pulse), and fade the focused row from its space's tag color into the highlight. All are off until you turn them on.
+- **The same everywhere.** Sidebar rows, the tab bar's tabs and grid view's tabs are all drawn the same way.
 
 ### Grid view
 
-- **Terminals from any spaces next to each other**, in place of the shown space's tabs: the **Grid** button at the right end of the tab bar. Agents and plain terminals alike, each a card with a title bar.
-- **Add** a terminal from an agent's or a space's right-click menu, by dragging an agent from the sidebar, or with **+** above the grid. **✕** on a card takes it out; it keeps running.
+- **Terminals from any spaces next to each other**, in place of the shown space's tabs: the **Grid** button at the right end of the tab bar. Agents and plain terminals alike.
+- **Titles as tabs or on each card.** By default the bar above the grid has a tab per terminal (click to focus, ✕ on the focused one takes it out, right-click for its menu) and each card is just the terminal, outlined in the highlight color when it has the keyboard. A setting gives each card its own title bar instead.
+- **Add** a terminal from an agent's or a space's right-click menu, or by dragging an agent from the sidebar. Taking one out leaves it running.
 - **Arrange** shows the grid as small tiles to drag into rows and columns, nested as deep as you like: one terminal can take a full-height column while others stack beside it. A see-through tile shows where the terminal would land and how big it would be. A tile's edge puts it beside that tile; closer to the edge, beside the bigger group that ends there; its middle swaps the two. Drag the gaps to resize.
-- **Side by side** puts everything back in one row, each the same width.
 
 ### Agent names
 
-- An agent's sidebar row and its tab show the same name: up to 5 words on the row, 2–3 on the tab. They come from the agent's own title; one too long for the tab is shortened by Claude Haiku.
+- An agent's sidebar row and its tab show the same name, in kebab-case (`fix-login-bug`): up to 5 words on the row, 2–3 on the tab. They come from the agent's own title; one too long for the tab is shortened by Claude Haiku.
 - A just-started agent reads `<new>` until it says what it's doing.
-- **Rename** (F2) lets you type a name. **Auto-name** (⌘⇧R) names an agent after what its session is doing now. **Auto-name all** (⌘⇧A) does every agent at once. Automatic names never replace one you typed.
+- **Rename** (⌘R or F2; ⇧F2 for the space) opens a small dialog that keeps the name in kebab-case as you type; double-clicking a tab does the same. **Auto-name** (⌘⇧R) names an agent after what its session is doing now. **Auto-name all** (⌘⇧A) does every agent at once. Automatic names never replace one you typed.
 
-### Skills
+### Skills, MCP servers and usage
 
-- **Skills · N** in the sidebar opens a dialog with the skills a Claude agent has loaded, grouped by where they come from: this project, yours, your claude.ai account, each plugin, and built in. The project's `.agents/skills` (which Codex reads) is a group of its own.
-- A dropdown switches agents. A Codex or other agent shows the `.agents/skills` folders it can read; **Global** shows everything installed, without duplicates.
-- A skill's or plugin's **ⓘ** shows its kind, source, location on disk, description, and how to update or remove it.
+A row near the bottom of the sidebar holds three things side by side: **Skills N**, **MCP N** and the week's usage as three percentages.
 
-### MCP servers
-
-- **MCP · N** does the same for MCP servers: which connected and which failed (a red dot, all the way up the tree), the tools each one gave the agent, and its instructions.
-- A server's **ⓘ** shows its status or error and how to fix it, and its config with every secret value hidden.
-
-### Usage
-
-- **Weekly usage** bars for Claude, Fable and Codex: how much of the weekly limit is used, and when it resets.
+- **Skills N** opens a dialog with the skills a Claude agent has loaded, grouped by where they come from: this project, yours, your claude.ai account, each plugin, and built in. The project's `.agents/skills` (which Codex reads) is a group of its own. A dropdown switches agents. A Codex or other agent shows the `.agents/skills` folders it can read; **Global** shows everything installed, without duplicates. A skill's or plugin's **ⓘ** shows its kind, source, location on disk, description, and how to update or remove it.
+- **MCP N** does the same for MCP servers: which connected and which failed (a red dot, all the way up the tree), the tools each one gave the agent, and its instructions. A server's **ⓘ** shows its status or error and how to fix it, and its config with every secret value hidden.
+- **Weekly usage** for Claude, Fable and Codex: the percentages in the row, colored green, amber or red. Its chevron opens bars underneath with when each limit resets, in a full view (one row each) or a compact one (one line), with a refresh button.
 
 ### Menus and hotkeys
 
 - **Right-click an agent:** Rename, Auto-name, Auto-name all, Open in Finder, Add to (or Remove from) grid view, and Close (the whole tab when the agent is alone in it, otherwise just its pane).
-- **Right-click a space:** start Claude Code, Codex, any other installed agent, or a terminal in *that* space; then Rename, worktrees, add all of its terminals to grid view, its tag, and Close.
+- **Right-click a space:** New space, Add to space (both open the "new" dialog), Rename, worktrees, add all of its terminals to grid view, and Remove.
 
 | Hotkey | Does |
 |---|---|
 | ⌘1–9 | Go to the agent or terminal with that number, in any space (or, with numbers per space, in the space you're in) |
+| ⌘N | Add a terminal or agent to the space you're in |
+| ⌘S | New space |
 | ⌘⇧C / ⌘⇧X | New Claude Code / Codex agent in the space you're in |
-| F2 | Rename the agent's tab |
+| ⌘R or F2 / ⇧F2 | Rename the agent's tab / the space |
 | ⌘⇧R | Auto-name the focused agent |
 | ⌘⇧A | Auto-name every agent |
 | ⌘⇧F | Open the focused agent's folder in Finder |
 
-The ⌘⇧ keys, and ⌘1–9 across spaces, need lines in your `keys.json`: Settings adds them for you. Without them ⌘1–9 stay Herdr's own: the tabs of the space you're in.
+These keys need lines in your `keys.json`. Settings adds all of them except the rename keys, which you add by hand ([see below](#hotkeys-in-keysjson)). Without them ⌘1–9 stay Herdr's own: the tabs of the space you're in.
 
 ### Colors and tags
 
-- **Palettes.** Pick a palette of 12 colors from 15 built-in ones (Black Sun, Nord, Catppuccin, Dracula, Gruvbox, Solarized, Tokyo Night, Rosé Pine and more), or duplicate one and make it yours: rename it, and change any color with a picker (hue, saturation, brightness, or a hex code).
+- **Themes.** Fourteen themes for the terminals and panels: Black Sun (Herdr's graphite, the look black-sun was made in), Monokai, Dracula, Gruvbox Dark and Light, Solarized Dark and Light, Nord, Tokyo Night, Catppuccin Mocha, One Dark, Rosé Pine, and Anthropic Dark and Light. Sidebars, bars and menus take each theme's tint. Each theme comes with a palette, and choosing a theme offers to switch to it too.
+- **Palettes.** Pick a palette of 12 colors from 20 built-in ones (Black Sun, Nord, Catppuccin, Dracula, Gruvbox, Solarized, Tokyo Night, Rosé Pine and more), or duplicate one and make it yours: rename it, and change any color with a picker (hue, saturation, brightness, or a hex code).
 - **One palette colors everything.** Tag colors and the highlight color come from the selected palette, so picking another palette recolors them all.
-- **Space tags.** Make your own tags, each a name and a color (say "ephemeral" and "permanent"), and give each space one from its right-click menu. A space shows its tag as a colored square, as the whole row in that color, or (with gradients on spaces, off by default) as its color coming in from the left of its row. New spaces can start with a tag you choose.
-- **Four switches:** gradients on agents and terminals, the status glow and the pulse for working agents are on; gradients on spaces are off until you turn them on.
+- **Space tags.** Make your own tags in Settings, each a name and a color (say "ephemeral" and "permanent"), and choose one that new spaces start with. A space shows its tag as a small colored square (with **Tag squares** on), as the whole row in that color, or (with gradients on spaces) as its color coming in from the left of its row.
 
 ### Settings
 
 The gear in the Spaces header opens a window you can drag, with − and + to make it smaller or bigger; it opens again where and as big as you left it.
 
-- **Sidebar:** show or hide the Agents list, Skills, MCP and Weekly usage; list plain terminals or only agents; offer **Add terminal or agent** in spaces with no agents; keep spaces when their last terminal is closed; number rows down the whole sidebar or per space.
-- **Colors** and **Space tags:** as above.
+- **Theme:** a dropdown of the themes, each with a strip of its colors. Choosing a light theme switches Herdr to its light appearance, and a dark one back.
+- **Sidebar:** show or hide the Skills, MCP and usage row, or each of the three; list plain terminals or only agents; keep spaces when their last terminal is closed; number rows down the whole sidebar or per space; grid view titles as tabs or on each card.
+- **Colors** and **Space tags:** as above, plus the switches for gradients on spaces, gradients on agents and terminals, the status glow, the pulse, and tag squares (all off by default).
 - **Yolo mode:** start every new Claude Code and Codex agent without permission prompts (Codex also without its sandbox).
 - **Agent names:** name agents after their titles or not, how many words go on a sidebar row (3–8) and on a tab (2–4), and whether Haiku shortens long tab names or words are simply cut.
 - **Usage:** how often Claude and Fable usage refreshes (1, 5, 15 or 30 minutes).
 - **Hotkeys:** which black-sun hotkeys are set, with a button that adds the missing ones to `keys.json`.
-- A link to Herdr's own Settings → Look for the theme and fonts.
+- A link to Herdr's own Settings → Look for fonts and sizes.
 
-The rest is Herdr's own: panes as cards (with square corners here), Files and Changes panels, status bar.
+The rest is Herdr's own: panes as cards (with square corners here), Files and Changes panels, status bar. Search is ⌘P.
 
 ## Mods
 
 | Mod | What it does |
 |---|---|
-| `skill-tree` | A "Skills · N" row above the usage bars. Click it for a dialog: pick any running agent from a dropdown (or Global). A Claude agent shows its skills grouped into This project, This project · .agents/skills, Yours, claude.ai account, each Plugin, and Built into Claude Code; a Codex or other agent shows its project's and your personal `.agents/skills`. A skill's **ⓘ** shows what kind it is, where it came from (plugin and marketplace, `npx skills`, git repo), where it is on disk, its own description, and how to update or remove it. Each plugin has an **ⓘ** too. |
-| `mcp-tree` | An "MCP · N" row under Skills (with a red dot and "N failed" when a server failed). Click it for the same kind of dialog: pick a Claude agent (or Global) and see its MCP servers grouped into This project (`.mcp.json`), This project just you, Yours, claude.ai connectors, and each Plugin, each with a status dot and its tool count. A server's **ⓘ** shows its status or error and how to fix it, the tools it gave the agent, the instructions it gives Claude, its config without any secret values, and how to update or remove it. |
-| `black-sun-brand` | The bar at the top of the sidebar: the layout's name and its black sun icon, with Herdr's search and sidebar buttons. |
-| `black-sun-tabs` | The tab bar: Herdr's, with each tab drawn as in grid view (tag, gradient, status glow). |
+| `skill-tree` | "Skills N" in the sidebar's tools row. Click it for a dialog: pick any running agent from a dropdown (or Global). A Claude agent shows its skills grouped into This project, This project · .agents/skills, Yours, claude.ai account, each Plugin, and Built into Claude Code; a Codex or other agent shows its project's and your personal `.agents/skills`. A skill's **ⓘ** shows what kind it is, where it came from (plugin and marketplace, `npx skills`, git repo), where it is on disk, its own description, and how to update or remove it. Each plugin has an **ⓘ** too. |
+| `mcp-tree` | "MCP N" in the tools row (with a red dot when a server failed). Click it for the same kind of dialog: pick a Claude agent (or Global) and see its MCP servers grouped into This project (`.mcp.json`), This project just you, Yours, claude.ai connectors, and each Plugin, each with a status dot and its tool count. A server's **ⓘ** shows its status or error and how to fix it, the tools it gave the agent, the instructions it gives Claude, its config without any secret values, and how to update or remove it. |
+| `black-sun-brand` | The bar at the top of the sidebar: the black sun icon and the layout's name in block letters, violet fading to pink, with Herdr's sidebar button. |
+| `black-sun-tabs` | The tab bar: Herdr's, with each tab drawn as in grid view (status character, optional tag square, fade and glow). A double-click renames a tab. |
 | `black-sun-empty` | What a space with no terminal shows: a line saying so and **Add terminal or agent**. It is also the hidden placeholder tab that keeps such a space open. |
-| `side-by-side` | Grid view: the Grid, Arrange and Side by side buttons at the end of the tab bar, the bar above the grid, each card's title bar, the arrange view and the **+** picker. |
-| `spaces-tree` | Herdr's spaces list with each space in a box, its agents and plain terminals inside. The focused one is tinted in the highlight color, and an agent's status glows in from the right. Each agent row shows the ⌘-number of its tab, how long it has been in its status (as the Agents list does), and its status. Each agent gets two names from the same title: up to 5 words on its sidebar row, 2–3 on its tab (the Agents list shows the tab's). A just-started agent shows `<new>` in both until it says what it's doing. Right-click an agent for **Rename** (F2), **Auto-name** (⌘⇧R), which names both after what its session is doing now, or **Auto-name all** (⌘⇧A) for every agent at once. A name you type shows in both. **Open in Finder** (⌘⇧F) shows the folder the agent is in. |
-| `agents-list` | Herdr's Agents list with a chevron in its header that folds it down to the header, giving Spaces the room, and opens it again. |
-| `sidebar-menu` | The sidebar's right-click menus, drawn like Herdr's own. An agent's: Rename, Auto-name, Auto-name all, Open in Finder, Close. A space's: **start Claude Code (⌘⇧C), Codex (⌘⇧X)** or any other installed agent, or a terminal, in that space; then Rename, worktrees, grid view, tags and Close. An agent's menu also adds it to, or takes it out of, grid view. ⌘⇧C and ⌘⇧X work from anywhere and start the agent in the space you're in. |
-| `black-sun-settings` | The settings window behind the Spaces header's gear. Color palettes and space tags are made here. |
-| `weekly-usage` | Three bars: weekly limits used for Claude, Fable and Codex, with time to reset. |
+| `black-sun-new` | The "new" dialog: what to start (a terminal or an installed agent, by its number), in which folder, and a new space's name. |
+| `black-sun-rename` | The rename dialog for an agent's tab or a space, keeping the name in kebab-case as you type. |
+| `side-by-side` | Grid view: the Grid and Arrange buttons at the end of the tab bar, the bar above the grid with a tab per terminal, each card's title bar when titles are on each card, and the arrange view. |
+| `spaces-tree` | Herdr's spaces list with each space in a box, its agents and plain terminals inside. The focused one is tinted in the highlight color. Each agent row shows the ⌘-number of its tab and, at its right end, its status character or how long it has been resting. Each agent gets two names from the same title, in kebab-case: up to 5 words on its sidebar row, 2–3 on its tab (the Agents list shows the tab's). A just-started agent shows `<new>` in both until it says what it's doing. Right-click an agent for **Rename** (⌘R, F2), **Auto-name** (⌘⇧R), which names both after what its session is doing now, or **Auto-name all** (⌘⇧A) for every agent at once. A name you type shows in both. **Open in Finder** (⌘⇧F) shows the folder the agent is in. |
+| `agents-list` | Herdr's Agents list, behind the sidebar's Spaces \| Agents switch. In layouts without the switch, a chevron in its header folds it down to the header. |
+| `sidebar-menu` | The sidebar's right-click menus, drawn like Herdr's own. An agent's: Rename, Auto-name, Auto-name all, Open in Finder, grid view, Close. A space's: New space, Add to space, Rename, worktrees, grid view, Remove. |
+| `black-sun-settings` | The settings window behind the Spaces header's gear. Themes, color palettes and space tags are chosen and made here. |
+| `weekly-usage` | Weekly limits used for Claude, Fable and Codex: percentages in the tools row, and bars with time to reset underneath when opened. |
 
 ## What it reads and runs
 
@@ -147,16 +149,22 @@ The rest is Herdr's own: panes as cards (with square corners here), Files and Ch
 - `skill-tree` reads Claude Code's session files and skill folders under `~/.claude`, shared skills under `~/.agents/skills` and each agent's `<folder>/.agents/skills`, and runs `ps` to match each session to its Herdr terminal. It never writes anything and never runs the update or remove commands it shows; Reveal just runs `open -R`.
 - `spaces-tree`'s **Auto-name** reads the end of that agent's session log (Claude Code's under `~/.claude/projects`, or the newest Codex log for that folder under `~/.codex/sessions`), takes up to 4,000 characters of what was said (no tool output), and asks Claude Haiku for a title with `claude -p`, using your own Claude Code login, for Codex agents too. It runs only when you ask, and changes nothing but the tab's name. To keep tab names short, a title longer than a tab allows (3 words by default) is also shortened by Haiku when it first appears; only the title is sent (no conversation). Settings can turn that off, or turn off naming after titles altogether.
 - `spaces-tree`'s **Open in Finder** runs `open <folder>` on the agent's current folder, only when you ask.
+- `black-sun-new` asks Herdr which agents are installed, and runs `osascript` to show Finder's folder picker only when you click **Choose another folder…**. The folders you pick are kept in Herdr's shared state, so they're offered first next time.
 - `side-by-side` reads nothing outside Herdr. When the grid has a split inside a split, it runs `herdr-app do layout.set` (Herdr's own command line) to show it, because Herdr takes only so much nesting in a layout handed over by a mod directly.
-- `agents-list`, `sidebar-menu`, `black-sun-brand`, `black-sun-tabs` and `black-sun-empty` read nothing outside Herdr. `black-sun-settings` keeps its settings, the color palettes and the space tags in Herdr's shared state, and writes `keys.json` only when you click **Add missing keys** (it adds black-sun's section and changes nothing else). Its yolo switch writes Herdr's `programs.json` when you flip it: it adds `--dangerously-skip-permissions` to how Claude Code starts and `--dangerously-bypass-approvals-and-sandbox` to Codex's (and takes them out again), so it applies to every menu and layout in Herdr, and leaves the rest of the file as it is.
+- `agents-list`, `sidebar-menu`, `black-sun-brand`, `black-sun-tabs`, `black-sun-empty` and `black-sun-rename` read nothing outside Herdr. `black-sun-settings` keeps its settings, the color palettes and the space tags in Herdr's shared state, and writes `keys.json` only when you click **Add missing keys** (it adds black-sun's section and changes nothing else). Its yolo switch writes Herdr's `programs.json` when you flip it: it adds `--dangerously-skip-permissions` to how Claude Code starts and `--dangerously-bypass-approvals-and-sandbox` to Codex's (and takes them out again), so it applies to every menu and layout in Herdr, and leaves the rest of the file as it is. Choosing a theme writes that theme's file into Herdr's `themes/` folder (`black-sun-<name>.json`, so Herdr's own theme list has it too), and when the theme is light and Herdr is showing dark (or the other way round) sets `appearance` in Herdr's `settings.json`, which every layout follows.
 - `mcp-tree` reads the same session files plus MCP configs: `~/.claude.json` (through a small Python filter that passes on only server names, URLs without credentials or query, program names, and header and environment variable *names*, never their values), the project's `.mcp.json`, and enabled plugins' `.mcp.json`. It never shows a secret, never writes anything and never runs the commands it shows.
 
 ## Hotkeys in keys.json
 
-For the hotkeys (⌘⇧R, ⌘⇧A, ⌘⇧C, ⌘⇧X, ⌘⇧F, and ⌘1–9), add this to `~/.config/herdr-app/keys.json` (installing the layout doesn't touch your keys):
+Add this to `~/.config/herdr-app/keys.json` (installing the layout doesn't touch your keys). Settings → **Add missing keys** adds all but the three rename lines:
 
 ```json
 "layout:black-sun": {
+  "cmd-n": "spaces-tree.add",
+  "cmd-s": "spaces-tree.create",
+  "cmd-r": "spaces-tree.rename",
+  "f2": "spaces-tree.rename",
+  "shift-f2": "spaces-tree.rename-space",
   "cmd-shift-r": "spaces-tree.auto-name",
   "cmd-shift-a": "spaces-tree.auto-name-all",
   "cmd-shift-c": "spaces-tree.new-claude",
@@ -178,7 +186,7 @@ Details for agents (and for rebuilding it) are in [RECIPE.md](RECIPE.md).
 
 ## Updating
 
-Replace `layouts/black-sun.json` and the eleven folders under `mods/` with the latest from this repo.
+Replace `layouts/black-sun.json` and the thirteen folders under `mods/` with the latest from this repo.
 
 ## License
 

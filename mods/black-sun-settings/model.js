@@ -8,7 +8,6 @@ export const USAGE_MINUTES = [1, 5, 15, 30];
 // grid view (spaces-tree and side-by-side read it). It is one of the selected palette's colors
 // (palettes.js): highlightSlot is its place there, highlight what that is now.
 // terminals: a space lists its plain terminals too, not only its agents (spaces-tree).
-// emptyAdd: a space with no agents shows an "Add terminal or agent" row in its box (spaces-tree).
 // keepSpaces: a space stays when its last terminal or agent is closed, empty, until it is closed
 // itself (spaces-tree empty.js: a hidden placeholder tab keeps it).
 // numbers: the number before each agent and terminal, and what ⌘1–9 go to: "global" (1, 2, 3, …
@@ -20,10 +19,14 @@ export const USAGE_MINUTES = [1, 5, 15, 30];
 // glow: what an agent is doing shows as a color coming in from the right of its row, tab and card
 // header (spaces-tree, side-by-side): working yellow, done blue, needs you red, idle gray.
 // pulse: a working agent's glow slowly brightens and dims (needs glow).
+// gridTitles: where the grid view names its terminals (side-by-side): "tabs", in the bar above the
+// grid, or "cards", as a header on each one.
+// tagSquares: a space's tag shows as a small square: before its name in the sidebar, and on its
+// terminals' tabs (spaces-tree, black-sun-tabs, side-by-side). Off unless turned on.
 // windowSize: how big the settings window opens ([width, height]; spaces-tree reads it), one of
 // WINDOW_SIZES.
 export const WINDOW_SIZES = [[520, 640], [640, 760], [760, 860], [900, 960], [1040, 1040]];
-export const DEFAULTS = { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, emptyAdd: true, keepSpaces: true, numbers: "global", wash: false, fade: true, glow: true, pulse: true, windowSize: WINDOW_SIZES[1] };
+export const DEFAULTS = { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, windowSize: WINDOW_SIZES[1] };
 export const ROW_RANGE = [3, 8];
 export const TAB_RANGE = [2, 4];
 
@@ -42,13 +45,14 @@ export function normalize(raw) {
     highlight: /^#[0-9a-f]{6}$/i.test(r.highlight) ? r.highlight.toLowerCase() : DEFAULTS.highlight,
     highlightSlot: Number.isInteger(r.highlightSlot) && r.highlightSlot >= 0 && r.highlightSlot < 64 ? r.highlightSlot : DEFAULTS.highlightSlot,
     terminals: bool(r.terminals, DEFAULTS.terminals),
-    emptyAdd: bool(r.emptyAdd, DEFAULTS.emptyAdd),
     keepSpaces: bool(r.keepSpaces, DEFAULTS.keepSpaces),
     numbers: r.numbers === "local" ? "local" : "global",
     wash: bool(r.wash, DEFAULTS.wash),
     fade: bool(r.fade, DEFAULTS.fade),
     glow: bool(r.glow, DEFAULTS.glow),
     pulse: bool(r.pulse, DEFAULTS.pulse),
+    gridTitles: r.gridTitles === "cards" ? "cards" : "tabs",
+    tagSquares: bool(r.tagSquares, DEFAULTS.tagSquares),
     windowSize: WINDOW_SIZES.find((x) => x[0] === r.windowSize?.[0] && x[1] === r.windowSize?.[1]) ?? DEFAULTS.windowSize,
   };
 }
@@ -59,8 +63,11 @@ export function resized(size, dir) {
   return WINDOW_SIZES[Math.min(WINDOW_SIZES.length - 1, Math.max(0, at + dir))];
 }
 
-// black-sun's own keys, for the layout's section of keys.json.
+// black-sun's own keys, for the layout's section of keys.json. `over`: what Herdr binds that key
+// to in global, which this one replaces while the layout shows (as the number keys below do).
 export const HOTKEYS = [
+  { keys: "cmd-n", action: "spaces-tree.add", over: "space.new", label: "New agent or terminal in this space: pick it by its number" },
+  { keys: "cmd-s", action: "spaces-tree.create", label: "New space: pick a terminal or an agent by its number" },
   { keys: "cmd-shift-c", action: "spaces-tree.new-claude", label: "New Claude Code agent in this space" },
   { keys: "cmd-shift-x", action: "spaces-tree.new-codex", label: "New Codex agent in this space" },
   { keys: "cmd-shift-r", action: "spaces-tree.auto-name", label: "Auto-name the focused agent" },

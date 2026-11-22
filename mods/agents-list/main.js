@@ -5,6 +5,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { inStack, viewSwitch } from "./view-switch.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -227,7 +228,9 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     const collapsed = narrow();
     // On the rail the list stays open: its rows are the only way to reach agents there.
-    const folded = !collapsed && isFolded();
+    // In black-sun's Spaces | Agents stack the list fills its view: no fold.
+    const stacked = inStack();
+    const folded = !collapsed && !stacked && isFolded();
     const sort = sortOf();
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
@@ -423,20 +426,18 @@ export default class Agents extends View {
       .size_full()
       .min_h(0)
       .bg(t.chrome)
-      .border_t(1)
-      .border_color(t.border)
+      .when(!stacked, (el) => el.border_t(1).border_color(t.border))
       .text_size(13)
+      .when(collapsed && stacked, (el) => el.child(h_flex().h(31).flex_none().items_center().justify_center().child(viewSwitch(t, "agents", true))))
       .when(!collapsed, (el) =>
         el.child(
           h_flex()
-            .px(16)
-            .h(41)
-            .pt(14)
-            .pb(5)
+            .when(!stacked, (el) => el.px(16).h(41).pt(14).pb(5))
+            .when(stacked, (el) => el.h(31).pl(16).pr(10))
             .flex_none()
             .items_center()
             .justify_between()
-            .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
+            .child(stacked ? viewSwitch(t, "agents", false) : div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
             .child(div().flex_1())
             .when(!folded, (el) => el.child(
               div()
@@ -448,7 +449,7 @@ export default class Agents extends View {
                 .tooltip(`Sort agents: ${sort.label}`)
                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
             ))
-            .child(
+            .when(!stacked, (el) => el.child(
               div()
                 .id("ag-fold")
                 .size(22)
@@ -464,7 +465,7 @@ export default class Agents extends View {
                 .tooltip(folded ? "Show the Agents list" : "Fold the Agents list")
                 .on_click(toggleFold)
                 .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(13)),
-            ),
+            )),
         ),
       )
       .when(list.length === 0 && !collapsed && !folded, (el) =>

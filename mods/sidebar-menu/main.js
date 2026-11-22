@@ -1,8 +1,9 @@
 // black-sun's right-click menus in the sidebar, drawn like Herdr's own menu (a shipped mod that
 // only knows panes, tabs and spaces). spaces-tree opens it as a popup with props
 // { kind: "agent", target: { terminal, tab, pane } } or { kind: "space", target: { id, git } }.
-// A space's menu starts an agent in that space (as Herdr's + menu does: knownAgents(), tab.new),
-// a terminal, then Herdr's own space items (see model.js). Number keys 1–9 start its agents.
+// A space's menu (see model.js): New space and Add to space open black-sun's "new" dialog
+// (black-sun-new), Rename opens its rename dialog (black-sun-rename), then worktrees, grid view
+// and Remove. Each shows the key keys.json binds to it.
 // An agent's menu: Rename asks for the agent's tab's name; Auto-name asks
 // spaces-tree to name it from what its session is doing (shared "agent-names.request"), and
 // Auto-name all every agent it can. Open in Finder asks spaces-tree to show the folder the agent
@@ -12,14 +13,11 @@
 // edge; "Remove from grid view" takes it out. A space's menu has the same item for all of
 // that space's terminals (a space with only a plain terminal has no agent row to right-click).
 // The grid view bar opens the agent menu for its tabs too (plain terminals included).
-// A space's menu also tags it: one item per space tag (shared "black-sun.tags", see tags.js), and
-// "Edit tags…" opens black-sun's settings, where tags are made.
 // ↑/↓ move, Enter runs, Esc closes. Hints show the keys bound in keys.json.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, agents, panes, spaces, shared, setShared, knownAgents } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, agents, panes, spaces, shared, setShared } from "herdr";
 import { spaceItems, besideItems, besideWith } from "./model.js";
-import { KEY as TAGS, normalize as tagState, assign } from "./tags.js";
 
 // The agents Herdr's + menu last found on each machine (that mod keeps them in shared state).
 const KNOWN = "new-menu.agents";
@@ -37,14 +35,31 @@ function shortcut(action) {
   return k ? k.keys : "";
 }
 
+// black-sun's "new" dialog (black-sun-new), sized as spaces-tree's openNew sizes it: what to
+// start, then where; `space`: the space to add it to, null for a new space.
+function openNew(space) {
+  const where = (space && spaces().find((s) => s.id === space)?.machine) || "";
+  const count = 1 + (shared(KNOWN)?.[where] ?? []).filter((a) => a.installed).length;
+  openOverlay({ mod: "black-sun-new", kind: "dialog", frame: "none", width: 360, height: 86 + Math.min(9, Math.max(6, count)) * 34, props: { space } });
+}
+
+// black-sun's rename dialog (black-sun-rename) for a tab or a space, with the name it has now.
+function rename(kind, id) {
+  const all = spaces();
+  const tab = kind === "tab" ? all.flatMap((s) => s.tabs ?? []).find((x) => x.id === id) : null;
+  const value = kind === "space" ? all.find((s) => s.id === id)?.name ?? "" : tab?.named && tab.name !== "<new>" ? tab.name : "";
+  openOverlay({ mod: "black-sun-rename", kind: "dialog", width: 420, height: 214, props: { kind, id, value } });
+}
+
 function agentItems(target) {
   const a = agents().find((x) => x.address === target?.terminal);
   const nameable = !!a && !a.address.includes("/") && ["claude", "codex"].includes(a.program?.key);
   const local = !!a && !a.address.includes("/");
   const beside = besideNow().includes(target?.terminal);
   return [
-    { label: "Rename", icon: "mods/workspace-chrome/square-pen.svg", key: shortcut("tab.rename"), on: true,
-      go: () => run("tab.rename", { id: target.tab }) },
+    // black-sun's rename dialog (black-sun-rename), which keeps the name in kebab-case.
+    { label: "Rename", icon: "mods/workspace-chrome/square-pen.svg", key: shortcut("spaces-tree.rename"), on: true,
+      go: () => rename("tab", target.tab) },
     { label: "Auto-name", icon: "mods/sidebar-menu/sparkles.svg", key: shortcut("spaces-tree.auto-name"), on: nameable,
       tip: nameable ? "Name it after what its session is doing now" : "Claude Code and Codex agents on this computer only",
       go: () => setShared("agent-names.request", { terminal: target.terminal, at: Date.now() }) },
@@ -86,49 +101,29 @@ export default class SidebarMenu extends View {
     this.handle = cx.focus_handle();
     this.handle.focus();
     const p = props() ?? {};
-    if (p.kind === "space") {
-      const machine = spaces().find((s) => s.id === p.target?.id)?.machine ?? null;
-      const where = machine ?? "";
-      this.known = shared(KNOWN)?.[where] ?? [];
-      cx.spawn(async (cx) => {
-        try {
-          this.known = await knownAgents({ on: machine });
-          setShared(KNOWN, { ...shared(KNOWN), [where]: this.known });
-        } catch {}
-        cx.notify();
-      });
-    }
   }
 
   list() {
     const p = props() ?? {};
     if (p.kind !== "space") return agentItems(p.target);
-    const tags = tagState(shared(TAGS));
     // The space's terminals, for its grid view item: "all" once every one of them is there.
     const tabs = new Set((spaces().find((s) => s.id === p.target?.id)?.tabs ?? []).map((x) => x.id));
     const mine = panes().filter((x) => x.terminal && tabs.has(x.tab)).map((x) => x.terminal);
     const beside = !mine.length ? null : mine.every((x) => besideNow().includes(x)) ? "all" : "some";
-    return spaceItems(this.known, p.target?.git ?? null, p.target?.id, shortcut, tags.tags, tags.spaces[p.target?.id] ?? null, beside).map((it) => it.header ? it : {
+    return spaceItems(p.target?.git ?? null, p.target?.id, shortcut, beside).map((it) => ({
       ...it, on: true,
       go: it.beside
         ? () => besideToggle(mine)
-        : "tag" in it
-        ? () => setShared(TAGS, assign(tagState(shared(TAGS)), p.target?.id, it.tag))
-        : it.settings
-        ? () => {
-            // The settings window, where and as big as it was left (as the Spaces header's gear opens it).
-            const size = shared("black-sun.settings")?.windowSize;
-            const [width, height] = Array.isArray(size) && size[0] > 0 && size[1] > 0 ? size : [640, 760];
-            openOverlay({ mod: "black-sun-settings", kind: "window", key: "black-sun-settings", width, height });
-          }
-        : it.agent
-        // spaces-tree starts it (shared "black-sun.start"), asking Herdr for the agent's current
-        // start command (yolo mode can change it).
-        ? () => setShared("black-sun.start", { key: it.agent, space: p.target?.id, at: Date.now() })
+        // black-sun's "new" dialog (black-sun-new), as spaces-tree opens it: for a new space, or
+        // for a terminal or agent in this one.
+        : it.create || it.add
+        ? () => openNew(it.add ?? null)
         : it.worktree
         ? () => openOverlay({ mod: "worktree", kind: "dialog", ...(it.worktree.action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it.worktree })
+        : it.rename
+        ? () => rename("space", it.rename)
         : () => run(it.cmd, it.args),
-    });
+    }));
   }
 
   choose(it) {
@@ -156,7 +151,6 @@ export default class SidebarMenu extends View {
         else if (e.key === "up") step(-1);
         else if (e.key === "enter") this.choose(list[this.at]);
         else if (e.key === "escape") closeOverlay(props().overlay);
-        else if (/^[1-9]$/.test(e.key) && props()?.kind === "space") this.choose(list.filter((it) => it.program)[Number(e.key) - 1]);
         else return;
         cx.notify();
       })

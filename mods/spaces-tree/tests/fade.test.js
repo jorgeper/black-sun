@@ -45,7 +45,7 @@ test("glow: clear on the left, the color easing in over the right part, stronges
 });
 
 test("glow: working, done and needs you are as strong as one another; an idle agent's is a hint", () => {
-  const edge = (status) => { const l = layers({ focused: false, tag: null, highlight: "#8b7cf6", status, opts: { pulse: false } })[0].slices; return parseInt(l[l.length - 1].color.slice(7), 16); };
+  const edge = (status) => { const l = layers({ focused: false, tag: null, highlight: "#8b7cf6", status, opts: { glow: true } })[0].slices; return parseInt(l[l.length - 1].color.slice(7), 16); };
   assert.deepEqual([edge("idle"), edge("done"), edge("working"), edge("blocked")], [46, 217, 217, 217]);
 });
 
@@ -58,17 +58,23 @@ test("wash: the color strongest at the left edge, gone by 45% of the width, in s
   for (let i = 1; i < w.length; i++) assert.ok(alpha[i] <= alpha[i - 1] && alpha[i - 1] - alpha[i] <= 6);
 });
 
+// Every setting on: each is off unless turned on.
+const ALL = { fade: true, glow: true, pulse: true };
+
 test("layers: the fade for the focused one with a tag, the glow for one doing something; each a setting", () => {
-  const of = (x) => layers({ focused: false, tag: null, highlight: "#8b7cf6", status: null, opts: {}, ...x }).map((l) => l.slices[l.slices.length - 1].color.slice(0, 7));
+  const of = (x) => layers({ focused: false, tag: null, highlight: "#8b7cf6", status: null, opts: ALL, ...x }).map((l) => l.slices[l.slices.length - 1].color.slice(0, 7));
   assert.deepEqual(of({}), []);
   assert.deepEqual(of({ focused: true, tag: "#ff0000" }), ["#8b7cf6"]);
   assert.deepEqual(of({ focused: true }), []);
   assert.deepEqual(of({ status: "done" }), ["#3b9eff"]);
   assert.deepEqual(of({ focused: true, tag: "#ff0000", status: "blocked" }), ["#8b7cf6", "#e5534b"]);
-  assert.deepEqual(of({ focused: true, tag: "#ff0000", status: "working", opts: { fade: false, pulse: false } }), ["#e0b23a"]);
-  assert.deepEqual(of({ focused: true, tag: "#ff0000", status: "working", opts: { glow: false } }), ["#8b7cf6"]);
+  assert.deepEqual(of({ focused: true, tag: "#ff0000", status: "working", opts: { glow: true } }), ["#e0b23a"]);
+  assert.deepEqual(of({ focused: true, tag: "#ff0000", status: "working", opts: { fade: true } }), ["#8b7cf6"]);
   assert.deepEqual(of({ status: "idle" }), ["#7f8ea3"]);
-  assert.deepEqual(of({ status: "idle", opts: { glow: false } }), []);
+  assert.deepEqual(of({ status: "idle", opts: { fade: true } }), []);
+  // Nothing set: flat, no layers at all.
+  assert.deepEqual(of({ focused: true, tag: "#ff0000", status: "working", opts: {} }), []);
+  assert.deepEqual(of({ focused: true, tag: "#ff0000", status: "working", opts: undefined }), []);
 });
 
 test("pulse: a working agent's glow is one layer whose opacity swings", () => {
@@ -78,11 +84,11 @@ test("pulse: a working agent's glow is one layer whose opacity swings", () => {
   assert.ok(Math.abs(sum(s[0].slices) - 1) < 1e-9);
   assert.equal(s[0].slices[s[0].slices.length - 1].color, "#e0b23ad9");
   // Only a working agent pulses, and only with both settings on; then layers() gives the pulse.
-  assert.deepEqual([pulsing("working", {}), pulsing("done", {}), pulsing("working", { pulse: false }), pulsing("working", { glow: false })], [true, false, false, false]);
-  assert.deepEqual([glowing(undefined), glowing({}), glowing({ glow: false })], [true, true, false]);
-  const l = layers({ focused: false, tag: null, highlight: "#8b7cf6", status: "working", opts: {} });
+  assert.deepEqual([pulsing("working", ALL), pulsing("done", ALL), pulsing("working", { glow: true }), pulsing("working", { pulse: true }), pulsing("working", {})], [true, false, false, false, false]);
+  assert.deepEqual([glowing(undefined), glowing({}), glowing({ glow: true })], [false, false, true]);
+  const l = layers({ focused: false, tag: null, highlight: "#8b7cf6", status: "working", opts: ALL });
   assert.deepEqual([l.length, l.filter((x) => x.loop).length], [1, 1]);
-  const done = layers({ focused: false, tag: null, highlight: "#8b7cf6", status: "done", opts: {} })[0];
+  const done = layers({ focused: false, tag: null, highlight: "#8b7cf6", status: "done", opts: ALL })[0];
   assert.equal(done.loop, undefined);
   // The same shape as the steady ones: only the color and the swing differ.
   assert.deepEqual(l[0].slices.map((x) => [x.color.slice(7), x.grow]), done.slices.map((x) => [x.color.slice(7), x.grow]));

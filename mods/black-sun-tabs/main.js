@@ -86,7 +86,7 @@ export default class Tabs extends View {
       const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
       const name = /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
       const on = c.active;
-      const faded = on && !!tag && opts?.fade !== false;
+      const faded = on && !!tag && opts?.fade === true;
       const marks = !glowing(opts);
       const behind = layers({ focused: on, tag, highlight: hl, status: c.status, opts }).map((l) => {
         const el = h_flex().absolute().left(0).right(0).top(0).bottom(0).children(l.slices.map((x) => div().flex_basis(0).flex_grow(x.grow).min_w(0).h_full().bg(x.color)));
@@ -98,18 +98,23 @@ export default class Tabs extends View {
         .border(1).border_color(on ? hl + "aa" : t.chrome).bg(on && !faded ? hl + "38" : t.chrome).text_color(on ? t.foreground : t.muted)
         .children(behind)
         .when(!on, el => el.hover(s => s.bg(t.hover)))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) openOverlay({ mod: "black-sun-rename", kind: "dialog", width: 420, height: 214, props: { kind: "tab", id: c.id, value: /^tb\d+$/.test(c.name) || c.name === "<new>" ? "" : c.name } }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
           if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .child(div().size(8).flex_none().rounded(3).when(!!tag, el => el.bg(tag)).when(!tag, el => el.border(1).border_color(t.dim + "88")))
+        // The space's tag as a small square: a setting (black-sun-settings, "Tag squares"), off unless turned on.
+        .when(opts?.tagSquares === true, el => el.child(div().size(8).flex_none().rounded(3).when(!!tag, el => el.bg(tag)).when(!tag, el => el.border(1).border_color(t.dim + "88"))))
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
-        .when(marks && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-        .when(marks && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
+        // What its agent is doing, as a character (as on its sidebar row): working dims and brightens.
+        // Working is animated (braille dots going around, natively); waiting for you pings like a
+        // sonar (a dot that swells into a ring and fades); done is a check mark that glints now and then.
+        .when(marks && c.status === "working", el => el.child(div().w(16).flex_none().flex().justify_center().text_size(15).font_bold().text_color(t.working).frames(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], 90)))
+        .when(marks && c.status === "blocked", el => el.child(div().w(16).flex_none().flex().justify_center().text_size(15).font_bold().text_color(t.blocked).frames(["·", "•", "●", "◉", "◎", "○", " ", " "], 140)))
+        .when(marks && c.status === "done", el => el.child(div().w(16).flex_none().flex().justify_center().text_size(15).font_bold().text_color(t.done).frames([...Array(14).fill("✓"), "✦", "✧", "✦"], 160)))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();

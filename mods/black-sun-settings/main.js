@@ -5,8 +5,13 @@
 // Naming and usage settings go in shared state "black-sun.settings" (see model.js), which
 // spaces-tree and weekly-usage read live. "Add missing keys" writes the layout's section of
 // keys.json, only when clicked. Yolo mode lives in programs.json (Herdr's start commands for every
-// menu and layout): the switch reads it there and writes it only when flipped. The look (theme,
-// fonts) is Herdr's: a link opens Settings → Look.
+// menu and layout): the switch reads it there and writes it only when flipped.
+// Themes (themes.js): the colors of the terminals and panels, chosen from a dropdown. Choosing one
+// writes the theme's file into Herdr's themes/ folder (when it isn't there as is), sets
+// settings.json's `appearance` when the theme is of the other lightness, and has Herdr show it
+// (app.theme). Each theme comes with a palette (palettes.js THEME_PALETTE): when it isn't the
+// selected one, a row asks whether to switch to it too (Yes / No). Fonts and sizes are Herdr's:
+// a link opens Settings → Look.
 // Space tags (shared "black-sun.tags", see tags.js) are made here: add, name, color, remove, and
 // how spaces-tree shows them (a square, or the whole row), and which one a new space starts with.
 // A space gets its tag from its menu.
@@ -14,12 +19,13 @@
 // chosen here (a tag's, the highlight) is one of its colors, kept by its place in the palette, so
 // selecting another palette or changing one of its colors recolors them (repaint()). Palettes are
 // added (as a copy), renamed, removed, and their colors changed with a picker (hue, saturation,
-// brightness, or a hex code).
+// brightness, or a hex code). One that comes with a theme says so in the list ("theme").
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, SliderState, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
-import { theme, layout, props, openOverlay, closeOverlay, shared, setShared, run, keys, appHome, readTextFile, writeTextFile } from "herdr";
+import { v_flex, h_flex, Popover, InputState, Input, SliderState, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
+import { theme, layout, props, openOverlay, closeOverlay, shared, setShared, run, keys, settings, appHome, readTextFile, writeTextFile } from "herdr";
+import { THEMES, herdrName, fileText, strip, showing, withAppearance } from "./themes.js";
 import { KEY as TAGS, normalize as tagState, tagName, addTag, updateTag, removeTag, recolor, setStyle, setDefault, ink } from "./tags.js";
-import { KEY as PALETTES, normalize as paletteState, paletteName, current, select, duplicate, remove, rename, setColor, restore, nearest, toHsv, fromHsv } from "./palettes.js";
+import { KEY as PALETTES, BUILTIN, normalize as paletteState, paletteName, current, select, selectBuiltin, forTheme, themesOf, duplicate, remove, rename, setColor, restore, nearest, toHsv, fromHsv } from "./palettes.js";
 import { KEY, DEFAULTS, resized, normalize, USAGE_MINUTES, ROW_RANGE, TAB_RANGE, hotkeyState, numberKeyState, NUMBER_KEYS, addHotkeys, applyYolo, yoloState } from "./model.js";
 
 const PROGRAMS = () => `${appHome()}/programs.json`;
@@ -35,10 +41,10 @@ function find(node, id) {
 
 // The layout's sidebar blocks a person can hide.
 const SECTIONS = [
-  { id: "agents", label: "Agents list" },
+  { id: "tools", label: "Skills, MCP and usage row" },
   { id: "skills", label: "Skills" },
   { id: "mcps", label: "MCP" },
-  { id: "usage", label: "Weekly usage" },
+  { id: "usage-head", label: "Weekly usage" },
 ];
 
 // "cmd-shift-r" -> "⌘⇧R".
@@ -49,6 +55,11 @@ export default class BlackSunSettings extends View {
   init(_props, cx) {
     this.keysNote = null;
     this.yoloNote = null;
+    this.themeNote = null;
+    // Themes: whether the dropdown is open, and the question after a theme is chosen: switch to
+    // its palette too? ({ theme: its name, id: the palette's }; null when there's nothing to ask).
+    this.themeOpen = false;
+    this.ask = null;
     // One name field per tag (a field is made here or in a click, never while drawing).
     this.names = new Map();
     for (const tag of tagState(shared(TAGS)).tags) this.nameField(tag);
@@ -168,13 +179,20 @@ export default class BlackSunSettings extends View {
     const cur = current(pal);
     const s = this.s;
     const strip = (p) => h_flex().flex_none().rounded(4).overflow_hidden().children(p.colors.map((c) => div().w(14).h(14).flex_none().bg(c)));
+    // The themes a palette comes with, by name, and the mark that says so.
+    const ofThemes = (id) => themesOf(id).map((x) => THEMES.find((th) => th.id === x)?.name).filter(Boolean);
+    const themeMark = (id, where = "list") => div().id(`pal-theme-${where}-${id}`).flex_none().px(5).h(15).flex().items_center().rounded(4)
+      .border(1).border_color(t.border).text_size(10).text_color(t.dim)
+      .tooltip(`Comes with the ${ofThemes(id).join(" and ")} theme${ofThemes(id).length > 1 ? "s" : ""}`).child("theme");
     const choose = (id) => { this.pick(null); this.putPalettes(select(this.pal, id)); this.paletteField(current(this.pal)); };
     const line = (p) => h_flex().id(`pal-${p.id}`).h(30).flex_none().px(14).gap(10).items_center().cursor_pointer()
       .when(p.id === cur.id, (el) => el.bg(t.selected))
       .when(p.id !== cur.id, (el) => el.hover((st) => st.bg(t.hover)))
       .on_click((_e, cx) => { if (p.id !== this.pal.current) choose(p.id); cx.notify(); })
       .child(div().w(10).flex_none().text_size(9).text_color(t.accent).child(p.id === cur.id ? "●" : ""))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.8).text_color(p.id === cur.id ? t.foreground : t.muted).child(paletteName(p)))
+      .child(h_flex().flex_1().min_w(0).gap(7).items_center()
+        .child(div().min_w(0).truncate().text_size(12.8).text_color(p.id === cur.id ? t.foreground : t.muted).child(paletteName(p)))
+        .when(ofThemes(p.id).length > 0, (el) => el.child(themeMark(p.id))))
       .child(strip(p));
     const shown = (i) => (i === this.slot && this.draft ? this.draft : cur.colors[i]);
     const bar = (id, state, colorAt) => v_flex().gap(2)
@@ -221,7 +239,9 @@ export default class BlackSunSettings extends View {
     return [
       h_flex().id("pal-now").min_h(38).px(14).py(5).gap(12).items_center()
         .child(v_flex().flex_1().min_w(0).gap(1)
-          .child(div().text_size(12.8).text_color(t.foreground).child(`Palette: ${paletteName(cur)}`))
+          .child(h_flex().gap(7).items_center()
+            .child(div().min_w(0).truncate().text_size(12.8).text_color(t.foreground).child(`Palette: ${paletteName(cur)}`))
+            .when(ofThemes(cur.id).length > 0, (el) => el.child(themeMark(cur.id, "now"))))
           .child(div().text_size(11.5).text_color(t.dim).child("Tags and the highlight take their colors from it; another palette recolors them")))
         .child(strip(cur))
         .child(link("pal-open", this.palOpen ? "Done" : "Change", (_e, cx) => { this.palOpen = !this.palOpen; if (!this.palOpen) this.pick(null); cx.notify(); })),
@@ -242,7 +262,7 @@ export default class BlackSunSettings extends View {
           .on_click((_e, cx) => { this.set({ highlight: c, highlightSlot: i }); cx.notify(); })))),
       ...[["wash", "Gradients on spaces", "A space's row has its tag color coming in from the left, in place of the square"],
         ["fade", "Gradients on agents and terminals", "The focused one (sidebar row, grid view tab and card) starts in its space's tag color and fades into the highlight"],
-        ["glow", "Show status as a glow on the right", "Yellow while an agent works, blue when it's done, red when it needs you, gray when idle, in place of the spinner and status icons: on its sidebar row and its tabs"],
+        ["glow", "Show status as a glow on the right", "Yellow while an agent works, blue when it's done, red when it needs you, gray when idle, in place of the status character: on its sidebar row and its tabs"],
         ["pulse", "Working agents pulse", "A working agent's glow slowly brightens and dims (needs the status glow)"]]
         .map(([key, text, sub]) => row(`hl-${key}`, text, sub,
           div().id(`hl-${key}-t`).w(32).h(18).flex_none().rounded(9).p(2).cursor_pointer()
@@ -302,6 +322,85 @@ export default class BlackSunSettings extends View {
           this.nameField(state.tags.find((x) => x.id === id)).focus();
           cx.notify();
         })),
+    ];
+  }
+
+  // Shows a theme: its file into Herdr's themes/ (unless it is there as is), the appearance it
+  // needs, then Herdr's own switch.
+  pickTheme(th, cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const text = fileText(th);
+        if (text) {
+          const path = `${appHome()}/themes/${herdrName(th)}.json`;
+          const has = await readTextFile(path);
+          if (has !== text) await writeTextFile(path, text, has);
+        }
+        const path = `${appHome()}/settings.json`;
+        const has = await readTextFile(path);
+        const next = withAppearance(has, th.dark, settings()?.dark !== false);
+        if (next) await writeTextFile(path, next, has);
+        run("app.theme", { name: herdrName(th) });
+        this.themeNote = null;
+        // Its palette, unless that is the one selected already.
+        const id = forTheme(th.id);
+        this.ask = id && id !== this.pal.current ? { theme: th.name, id } : null;
+      } catch (e) {
+        this.themeNote = `Couldn't show ${th.name}: ${String(e?.message ?? e)}`;
+      }
+      cx.notify();
+    });
+  }
+
+  // The question's Yes: the theme's palette selected (back first, if it was removed).
+  usePalette(id) {
+    this.pick(null);
+    this.putPalettes(selectBuiltin(this.pal, id));
+    this.paletteField(current(this.pal));
+  }
+
+  // The THEME section: a dropdown of every theme (its name and its colors as a strip; ✓ on the
+  // one showing), and after one is chosen, the question about its palette.
+  themeRows(t, row) {
+    const on = showing(settings()?.theme);
+    const now = THEMES.find((th) => th.id === on);
+    // As wide as the window's body, so the list lines up with its trigger.
+    const width = this.s.windowSize[0] - 28;
+    const colors = (th) => h_flex().w(150).h(16).flex_none().rounded(4).overflow_hidden().border(1).border_color(t.border)
+      .children(strip(th).map((c, i) => div().h_full().flex_basis(0).flex_grow(i === 0 ? 3 : 1).bg(c)));
+    const light = () => div().flex_none().text_size(11).text_color(t.dim).child("light");
+    const option = (th) => h_flex().id(`theme-${th.id}`).h(30).flex_none().px(8).gap(8).items_center().rounded(5).cursor_pointer()
+      .hover((st) => st.bg(t.hover))
+      .on_click((_e, cx) => { this.themeOpen = false; this.pickTheme(th, cx); cx.notify(); })
+      .child(div().w(12).flex_none().text_size(11).text_color(t.accent).child(th.id === on ? "✓" : ""))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(th.id === on ? t.foreground : t.muted).child(th.name))
+      .when(!th.dark, (el) => el.child(light()))
+      .child(colors(th));
+    const list = v_flex().id("theme-list").w(width).max_h(380).overflow_y_scrollbar().p(4).mt(4).gap(1)
+      .rounded(8).border(1).border_color(t.border).bg(t.raised).shadow_lg()
+      .children(THEMES.map(option));
+    const trigger = h_flex().id("theme-trigger").w(width).h(32).px(10).gap(8).items_center().rounded(6)
+      .cursor_pointer().border(1).border_color(this.themeOpen ? t.accent : t.border).bg(t.raised)
+      .hover((st) => st.bg(t.hover))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.8).text_color(t.foreground).child(now?.name ?? "One of Herdr's own"))
+      .when(!!now && !now.dark, (el) => el.child(light()))
+      .when(!!now, (el) => el.child(colors(now)))
+      .child(div().flex_none().text_size(10).text_color(t.dim).child("▾"));
+    const button = (id, text, go) => div().id(id).flex_none().px(10).h(22).flex().items_center().rounded(5).text_size(12)
+      .border(1).border_color(t.border).bg(t.raised).text_color(t.foreground).cursor_pointer()
+      .hover((st) => st.bg(t.hover)).on_click((_e, cx) => { go(); this.ask = null; cx.notify(); }).child(text);
+    const ask = this.ask;
+    const asked = ask && paletteName(this.pal.palettes.find((p) => p.id === ask.id) ?? BUILTIN.find((p) => p.id === ask.id));
+    return [
+      div().px(14).pb(6).text_size(11.5).text_color(t.dim).child("The colors of the terminals and panels. Each theme comes with a palette for tags and the highlight."),
+      div().px(14).py(3).child(Popover.new("theme-pick").anchor("top_left").open(this.themeOpen)
+        .on_open_change((open, cx) => { this.themeOpen = open; cx.notify(); })
+        .trigger(trigger).content(list)),
+      ...(ask ? [row("theme-ask", `Switch to the ${asked} palette too?`, `It comes with ${ask.theme}. Tags and the highlight take its colors`,
+        h_flex().flex_none().gap(6)
+          .child(button("theme-ask-yes", "Yes", () => this.usePalette(ask.id)))
+          .child(button("theme-ask-no", "No", () => {})))] : []),
+      ...(this.themeNote ? [div().px(14).pt(4).text_size(11.5).text_color(t.blocked).child(this.themeNote)] : []),
     ];
   }
 
@@ -390,6 +489,8 @@ export default class BlackSunSettings extends View {
     const lay = layout();
     // A press in the body isn't a drag of the window; the title bar is what moves it.
     const body = v_flex().id("bss-body").flex_1().min_h(0).overflow_y_scrollbar().pb(14).on_mouse_down("left", stop)
+      .child(heading("THEME"))
+      .children(this.themeRows(t, row))
       .child(heading("SIDEBAR"))
       .children(SECTIONS.filter((x) => find(lay, x.id)).map((x) => {
         const shown = !find(lay, x.id)?.hidden;
@@ -397,15 +498,17 @@ export default class BlackSunSettings extends View {
       }))
       .child(row("terminals", "List terminals too", "A space shows its plain terminals as well as its agents",
         toggle("terminals-t", s.terminals, () => this.set({ terminals: !s.terminals }))))
-      .child(row("empty-add", "Offer to add in empty spaces", "A space with no agents shows an “Add terminal or agent” row: the same menu as + in the tab bar",
-        toggle("empty-add-t", s.emptyAdd, () => this.set({ emptyAdd: !s.emptyAdd }))))
       .child(row("keep-spaces", "Spaces stay when empty", "Closing a space's last terminal or agent leaves the space, empty, until you close the space itself",
         toggle("keep-spaces-t", s.keepSpaces, () => this.set({ keepSpaces: !s.keepSpaces }))))
       .child(row("numbers", "Numbers", "The number before each agent and terminal, and where ⌘1–9 go: counted down the whole sidebar, or within each space",
         choiceOf("numbers-c", [["global", "Global"], ["local", "Per space"]], s.numbers, (v) => this.set({ numbers: v }))))
+      .child(row("grid-titles", "Grid view titles", "Where the grid view names its terminals: as tabs in the bar above, with each one only outlined in the highlight color when it has the keyboard, or as a title on each one",
+        choiceOf("grid-titles-c", [["tabs", "Tabs"], ["cards", "On each"]], s.gridTitles, (v) => this.set({ gridTitles: v }))))
       .child(heading("COLORS"))
       .children(this.paletteRows(t, row, link))
       .child(heading("SPACE TAGS"))
+      .child(row("tag-squares", "Tag squares", "A small square in the tag's color before a space's name and on its terminals' tabs (an empty one when the space has no tag)",
+        toggle("tag-squares-t", s.tagSquares, () => this.set({ tagSquares: !s.tagSquares }))))
       .children(this.tagRows(t, row, choiceOf, link))
       .child(heading("NEW AGENTS"))
       .child(row("yolo", "Start Claude Code and Codex in yolo mode",
@@ -433,7 +536,7 @@ export default class BlackSunSettings extends View {
         link("k-add-l", "Add missing keys", (_e, cx) => this.addKeys(cx)))))
       .when(!!this.keysNote, (el) => el.child(div().px(14).pt(2).text_size(11.5).text_color(t.muted).child(this.keysNote)))
       .child(heading("LOOK"))
-      .child(row("look", "Theme, fonts and sizes", "Herdr's own settings",
+      .child(row("look", "Fonts and sizes", "Herdr's own settings, with its own themes too",
         link("look-l", "Open Settings → Look", () => { closeOverlay(props()?.overlay); run("app.settings", { section: "look" }); })));
 
     const header = h_flex().h(44).px(14).gap(8).items_center().flex_none().border_b(1).border_color(t.border)

@@ -5,8 +5,12 @@ import { DEFAULTS, normalize, resized, HOTKEYS, NUMBER_KEYS, numberKeyState, hot
 
 test("normalize fills defaults and keeps only sane values", () => {
   assert.deepEqual(normalize(undefined), DEFAULTS);
-  assert.deepEqual(DEFAULTS, { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, emptyAdd: true, keepSpaces: true, numbers: "global", wash: false, fade: true, glow: true, pulse: true, windowSize: [640, 760] });
-  const set = { sync: false, rowWords: 7, tabWords: 2, haiku: false, usageMinutes: 15, highlight: "#5b8def", highlightSlot: 0, terminals: false, emptyAdd: false, keepSpaces: false, numbers: "local", wash: true, fade: false, glow: false, pulse: false, windowSize: [900, 960] };
+  assert.deepEqual(DEFAULTS, { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, windowSize: [640, 760] });
+  assert.equal(normalize({ tagSquares: true }).tagSquares, true);
+  assert.equal("emptyAdd" in normalize({ emptyAdd: false }), false);
+  assert.equal(normalize({ gridTitles: "cards" }).gridTitles, "cards");
+  assert.equal(normalize({ gridTitles: "windows" }).gridTitles, "tabs");
+  const set = { sync: false, rowWords: 7, tabWords: 2, haiku: false, usageMinutes: 15, highlight: "#5b8def", highlightSlot: 0, terminals: false, keepSpaces: false, numbers: "local", wash: true, fade: false, glow: false, pulse: false, gridTitles: "cards", tagSquares: true, windowSize: [900, 960] };
   assert.deepEqual(normalize({ ...set, highlight: "#5B8DEF" }), set);
   // Out of range or the wrong type: clamped or the default.
   assert.deepEqual(normalize({ sync: "no", rowWords: 40, tabWords: 0, haiku: 1, usageMinutes: 7, highlight: "purple", highlightSlot: -2, fade: "yes", windowSize: [1, 2] }),
@@ -20,6 +24,8 @@ test("normalize fills defaults and keeps only sane values", () => {
 
 test("HOTKEYS are black-sun's five ⌘⇧ keys", () => {
   assert.deepEqual(HOTKEYS.map((h) => [h.keys, h.action]), [
+    ["cmd-n", "spaces-tree.add"],
+    ["cmd-s", "spaces-tree.create"],
     ["cmd-shift-c", "spaces-tree.new-claude"],
     ["cmd-shift-x", "spaces-tree.new-codex"],
     ["cmd-shift-r", "spaces-tree.auto-name"],
@@ -34,7 +40,7 @@ test("hotkeyState says which key each action has in global or this layout's sect
     { section: "global", keys: "cmd-shift-x", action: "spaces-tree.new-codex" },
     { section: "layout:other", keys: "cmd-shift-c", action: "spaces-tree.new-claude" },
   ];
-  assert.deepEqual(hotkeyState(keys, "black-sun").map((h) => h.bound), [null, "cmd-shift-x", "cmd-shift-r", null, null]);
+  assert.deepEqual(hotkeyState(keys, "black-sun").map((h) => h.bound), [null, null, null, "cmd-shift-x", "cmd-shift-r", null, null]);
 });
 
 test("addHotkeys adds the missing keys to the layout's section and skips keys used for something else", () => {
@@ -46,11 +52,13 @@ test("addHotkeys adds the missing keys to the layout's section and skips keys us
   const r = addHotkeys(text, "black-sun");
   // ⌘1 is Herdr's own tab.select there: taken over. ⌘2 does something else: left alone.
   const digits = [1, 3, 4, 5, 6, 7, 8, 9];
-  assert.deepEqual(r.added, ["cmd-shift-c", "cmd-shift-x", "cmd-shift-f", ...digits.map((n) => `cmd-${n}`)]);
+  assert.deepEqual(r.added, ["cmd-n", "cmd-s", "cmd-shift-c", "cmd-shift-x", "cmd-shift-f", ...digits.map((n) => `cmd-${n}`)]);
   assert.deepEqual(r.taken, ["cmd-shift-a", "cmd-2"]);
   const out = JSON.parse(r.text);
   assert.deepEqual(out["layout:black-sun"], {
     "cmd-shift-r": "spaces-tree.auto-name",
+    "cmd-n": "spaces-tree.add",
+    "cmd-s": "spaces-tree.create",
     "cmd-shift-c": "spaces-tree.new-claude",
     "cmd-shift-x": "spaces-tree.new-codex",
     "cmd-shift-f": "spaces-tree.open-finder",
@@ -63,10 +71,13 @@ test("addHotkeys adds the missing keys to the layout's section and skips keys us
 
 test("addHotkeys creates the section, and changes nothing when all are there", () => {
   const r = addHotkeys('{"global": {}}', "black-sun");
-  assert.equal(Object.keys(JSON.parse(r.text)["layout:black-sun"]).length, 14);
+  assert.equal(Object.keys(JSON.parse(r.text)["layout:black-sun"]).length, 16);
+  // ⌘N is Herdr's own "new space" in global: taken over. Doing anything else there: left alone.
+  assert.equal(JSON.parse(addHotkeys('{"global": {"cmd-n": "space.new"}}', "black-sun").text)["layout:black-sun"]["cmd-n"], "spaces-tree.add");
+  assert.deepEqual(addHotkeys('{"global": {"cmd-n": "app.other"}}', "black-sun").taken, ["cmd-n"]);
   assert.deepEqual(NUMBER_KEYS[8], { keys: "cmd-9", action: "spaces-tree.go-9", over: "tab.select:9" });
   const bound = Object.entries(JSON.parse(r.text)["layout:black-sun"]).map(([keys, action]) => ({ section: "layout:black-sun", keys, action }));
-  assert.deepEqual([numberKeyState(bound, "black-sun"), numberKeyState(bound.slice(0, 7), "black-sun"), numberKeyState(null, "black-sun")], [9, 2, 0]);
+  assert.deepEqual([numberKeyState(bound, "black-sun"), numberKeyState(bound.slice(0, 9), "black-sun"), numberKeyState(null, "black-sun")], [9, 2, 0]);
   const again = addHotkeys(r.text, "black-sun");
   assert.deepEqual(again.added, []);
   assert.equal(again.text, null);

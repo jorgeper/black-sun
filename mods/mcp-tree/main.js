@@ -113,19 +113,21 @@ export default class McpTree extends View {
     const open = () => openOverlay({ mod: "mcp-tree", kind: "dialog", props: { agent: focusedAddress() }, width: 560, height: 640 });
     const failedDot = (el) => el.child(div().w(6).h(6).rounded(3).flex_none().bg(t.blocked));
     if (narrow()) {
-      return div().id("mcp-btn").size_full().bg(t.chrome).flex().items_center().justify_center().gap(3)
+      return div().id("mcp-btn").size_full().bg(t.chrome).border_t(1).border_color(t.border).flex().items_center().justify_center().gap(3)
         .cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .tooltip(`${label} — ${tip}`).on_click(open).child("⬡")
         .when(!!c?.failed, failedDot);
     }
-    return div().size_full().bg(t.chrome).px(8).flex().items_center().child(
-      h_flex().id("mcp-btn").w_full().h(26).px(8).gap(8).items_center().rounded(6).cursor_pointer()
-        .hover((s) => s.bg(t.hover)).on_click(open).tooltip(tip)
-        .child(div().text_size(12).text_color(t.dim).child("⬡"))
-        .child(div().text_size(12.5).text_color(t.muted).child(label))
-        .when(!!c?.failed, (el) => el.child(div().flex_1())
-          .child(h_flex().gap(5).items_center().child(div().w(6).h(6).rounded(3).bg(t.blocked))
-            .child(div().text_size(11.5).text_color(t.dim).child(`${c.failed} failed`)))));
+    // In the sidebar's tools row, beside Skills and usage: the word unless the sidebar is very narrow;
+    // a failed server is a red dot (the tooltip says how many).
+    const roomy = (find(layout(), "sidebar")?.size?.px ?? Infinity) >= 250;
+    const short = c == null ? "–" : String(c.total);
+    return div().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(2).flex().items_center().child(
+      h_flex().id("mcp-btn").w_full().min_w(0).h(26).px(5).gap(5).items_center().rounded(6).cursor_pointer()
+        .hover((s) => s.bg(t.hover)).on_click(open).tooltip(roomy ? tip : `${label}: ${tip}`)
+        .child(div().flex_none().text_size(12).text_color(t.dim).child("⬡"))
+        .child(div().min_w(0).truncate().text_size(12.5).text_color(t.muted).child(roomy ? (c == null ? "MCP" : `MCP ${c.total}`) : short))
+        .when(!!c?.failed, failedDot));
   }
 
   // The agent picker: a dropdown of every agent (only Claude Code ones can be picked), then Global.

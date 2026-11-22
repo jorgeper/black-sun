@@ -2,10 +2,15 @@
 // Claude's come from the same endpoint Claude Code's /usage reads, using Claude
 // Code's own login from the macOS keychain; the token stays inside the shell
 // command and is never kept here. Codex's come from its newest session log.
+//
+// Two copies in the layout. The one with props {head: true} sits in the sidebar's "tools" row:
+// it fetches, puts the readings in shared state, and shows the three percentages and a chevron
+// that opens the other copy, the "usage" block under the row, which draws the bars (full rows,
+// or compact: one line). While the bars are open, the head shows refresh and the view switch.
 
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, layout, shared } from "herdr";
+import { exec, theme, layout, shared, setShared, run, props } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -16,6 +21,25 @@ function find(node, id) {
   return null;
 }
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+
+// The bars' block, and its height for each view.
+const BLOCK = "usage";
+const COMPACT = 48;
+const FULL = 84;
+const COMPACT_KEY = "weekly-usage.compact";
+const READINGS_KEY = "weekly-usage.readings";
+const isCompact = () => shared(COMPACT_KEY) === true;
+const isOpen = () => { const n = find(layout(), BLOCK); return !!n && !n.hidden; };
+const openHeight = () => (isCompact() ? COMPACT : FULL);
+function toggleOpen() {
+  if (isOpen()) { run("layout.hide", { id: BLOCK }); return; }
+  run("layout.resize", { id: BLOCK, px: openHeight() });
+  run("layout.show", { id: BLOCK });
+}
+function toggleCompact() {
+  setShared(COMPACT_KEY, !isCompact());
+  run("layout.resize", { id: BLOCK, px: openHeight() });
+}
 
 // Claude and Fable refresh every black-sun setting "usageMinutes" (1, 5, 15 or 30; default 5).
 const claudeEvery = () => ([1, 5, 15, 30].includes(shared("black-sun.settings")?.usageMinutes) ? shared("black-sun.settings").usageMinutes : 5) * 60000;
@@ -46,12 +70,35 @@ function left(ms) {
 
 export default class UsageBars extends View {
   init(_props, cx) {
+    this.head = !!props()?.head;
     // name -> { percent, resets (ms), error }
     this.bars = { claude: null, fable: null, codex: null };
+    // The head fetches; so does a lone bars block (a layout without the head).
+    this.fetches = this.head || !find(layout(), "usage-head");
+    if (!this.head) {
+      const px = find(layout(), BLOCK)?.size?.px;
+      if (isOpen() && px !== openHeight()) run("layout.resize", { id: BLOCK, px: openHeight() });
+    }
+    if (!this.fetches) return;
     this.refreshClaude(cx);
     this.refreshCodex(cx);
     cx.timer.every(30000, (cx) => { if (Date.now() - (this.claudeAt ?? 0) >= claudeEvery()) this.refreshClaude(cx); });
     cx.timer.every(CODEX_EVERY, (cx) => this.refreshCodex(cx));
+  }
+
+  publish() {
+    setShared(READINGS_KEY, this.bars);
+  }
+
+  readings() {
+    if (this.fetches) return this.bars;
+    const r = shared(READINGS_KEY);
+    return r && typeof r === "object" ? r : { claude: null, fable: null, codex: null };
+  }
+
+  refresh(cx) {
+    this.refreshClaude(cx);
+    this.refreshCodex(cx);
   }
 
   refreshClaude(cx) {
@@ -77,6 +124,7 @@ export default class UsageBars extends View {
         this.bars.fable = { ...(this.bars.fable ?? {}), error };
       }
       this.claudeBusy = false;
+      this.publish();
       cx.notify();
     });
   }
@@ -95,6 +143,7 @@ export default class UsageBars extends View {
       } catch (e) {
         this.bars.codex = { ...(this.bars.codex ?? {}), error: String(e.message ?? e) };
       }
+      this.publish();
       cx.notify();
     });
   }
@@ -103,15 +152,21 @@ export default class UsageBars extends View {
     return p >= 80 ? t.blocked : p >= 60 ? t.ansi3 : t.ansi2;
   }
 
-  bar(t, id, label, b, now) {
+  // A bar's percent (0–100), whether there is a reading, and its tooltip.
+  reading(label, b) {
     const p = Math.max(0, Math.min(100, Math.round(b?.percent ?? 0)));
-    const known = b && b.percent != null;
-    const resets = b?.resets ? left(b.resets - now) : "";
+    const known = !!b && b.percent != null;
     const tip = [
       `${label}: ${known ? `${p}% of the weekly limit used` : "no reading yet"}`,
       b?.resets ? `resets ${new Date(b.resets).toLocaleString()}` : null,
       b?.error ? `last refresh failed: ${b.error}` : null,
     ].filter(Boolean).join("\n");
+    return { p, known, tip };
+  }
+
+  bar(t, id, label, b, now) {
+    const { p, known, tip } = this.reading(label, b);
+    const resets = b?.resets ? left(b.resets - now) : "";
     return h_flex()
       .id(`usage-${id}`)
       .h(24)
@@ -129,35 +184,84 @@ export default class UsageBars extends View {
       .child(div().w(44).flex_none().text_right().text_size(11).text_color(t.dim).child(resets));
   }
 
+  // Compact: the three side by side, label and percent over a thin bar.
+  cell(t, id, label, b) {
+    const { p, known, tip } = this.reading(label, b);
+    return v_flex()
+      .id(`usage-${id}`)
+      .flex_1()
+      .min_w(0)
+      .gap(5)
+      .px(6)
+      .py(4)
+      .rounded(6)
+      .hover((s) => s.bg(t.hover))
+      .tooltip(tip)
+      .child(h_flex().gap(4).items_center().justify_between()
+        .child(div().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(label))
+        .child(div().flex_none().text_size(11).text_color(b?.error ? t.dim : t.foreground).child(known ? `${p}%` : "–")))
+      .child(div().w_full().h(4).rounded(2).bg(t.raised)
+        .child(div().h_full().rounded(2).w(`${p}%`).bg(known ? this.color(t, p) : t.dim)));
+  }
+
   // The rail: three thin bars, details in their tooltips.
   thin(t, id, label, b) {
-    const p = Math.max(0, Math.min(100, Math.round(b?.percent ?? 0)));
-    return div().id(`usage-${id}`).w(28).h(5).rounded(3).bg(t.raised)
-      .tooltip(`${label}: ${b?.percent != null ? `${p}%` : "no reading yet"}`)
-      .child(div().h_full().rounded(3).w(`${p}%`).bg(this.color(t, p)));
+    const { p, known, tip } = this.reading(label, b);
+    return div().id(`usage-${id}`).w(20).h(4).rounded(2).bg(t.raised)
+      .tooltip(tip)
+      .child(div().h_full().rounded(2).w(`${p}%`).bg(known ? this.color(t, p) : t.dim));
+  }
+
+  button(t, id, tip, onClick, icon) {
+    return div().id(id).size(22).flex_none().flex().items_center().justify_center()
+      .rounded(6).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(tip)
+      .on_click(onClick)
+      .child(icon);
+  }
+
+  // In the tools row: the percentages (or, with the bars open, refresh and the view switch)
+  // and the chevron that opens the bars.
+  renderHead(t, rows, bars) {
+    const open = isOpen();
+    const chevron = this.button(t, "usage-open", open ? "Hide the usage bars" : "Show the usage bars", () => toggleOpen(),
+      svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13));
+    const base = h_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).items_center();
+    if (narrow()) {
+      return base.id("usage-head").justify_center().cursor_pointer().on_click(() => toggleOpen())
+        .child(v_flex().gap(3).children(rows.map(([id, label]) => this.thin(t, id, label, bars[id]))));
+    }
+    return base.pl(4).pr(8).gap(2)
+      .when(!open, (el) => el.child(h_flex().id("usage-summary").flex_1().min_w(0).gap(7).items_center().text_size(11.5)
+        .tooltip(rows.map(([id, label]) => this.reading(label, bars[id]).tip.split("\n").slice(0, 2).join(", ")).join("\n"))
+        .children(rows.map(([id, label]) => {
+          const { p, known } = this.reading(label, bars[id]);
+          return div().text_color(known ? this.color(t, p) : t.dim).child(known ? `${p}%` : "–");
+        }))))
+      .when(open, (el) => el.child(div().flex_1())
+        .child(this.button(t, "usage-refresh", "Refresh weekly usage", (_e, cx) => this.refresh(cx), svg("mods/weekly-usage/refresh.svg").size(13)))
+        .child(this.button(t, "usage-compact", isCompact() ? "Full view: one row each" : "Compact view: one line", () => toggleCompact(),
+          svg(`mods/weekly-usage/${isCompact() ? "chevrons-up-down" : "chevrons-down-up"}.svg`).size(13))))
+      .child(chevron);
   }
 
   render() {
     const t = theme();
     const now = Date.now();
     const rows = [["claude", "Claude"], ["fable", "Fable"], ["codex", "Codex"]];
+    const bars = this.readings();
+    if (this.head) return this.renderHead(t, rows, bars);
+    const base = v_flex().size_full().min_h(0).bg(t.chrome);
     if (narrow()) {
-      return v_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).items_center().justify_center().gap(6)
-        .children(rows.map(([id, label]) => this.thin(t, id, label, this.bars[id])));
+      return base.items_center().justify_center().gap(6)
+        .children(rows.map(([id, label]) => this.thin(t, id, label, bars[id])));
     }
-    return v_flex()
-      .size_full()
-      .min_h(0)
-      .bg(t.chrome)
-      .border_t(1)
-      .border_color(t.border)
-      .child(h_flex().px(16).h(41).pt(14).pb(5).flex_none().items_center().justify_between()
-        .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Weekly usage"))
-        .child(div().id("usage-refresh").text_size(11).text_color(t.dim).cursor_pointer()
-          .hover((s) => s.text_color(t.foreground))
-          .tooltip("Refresh")
-          .on_click((_e, cx) => { this.refreshClaude(cx); this.refreshCodex(cx); })
-          .child("↻")))
-      .child(v_flex().px(8).pb(8).children(rows.map(([id, label]) => this.bar(t, id, label, this.bars[id], now))));
+    if (isCompact()) {
+      return base.child(h_flex().px(10).pt(4).pb(8).gap(4)
+        .children(rows.map(([id, label]) => this.cell(t, id, label, bars[id]))));
+    }
+    return base.child(v_flex().px(8).pt(4).pb(8)
+      .children(rows.map(([id, label]) => this.bar(t, id, label, bars[id], now))));
   }
 }

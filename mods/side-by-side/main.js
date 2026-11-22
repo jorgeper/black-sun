@@ -6,11 +6,16 @@
 //              (layout.set): which view shows, and the grid, rows and columns of cards
 //              nested as the state's tree says, whose dividers drag to resize. It takes the mod's commands: side-by-side.toggle,
 //              .arrange, .row (everything in one row), .add-<terminal>, .remove-<terminal>.
-//   "tabs"     the top bar while the mode is on: no tabs (the cards' titles do that), only + to add
-//              any terminal.
-//   "head"     a card's header: props().terminal's space, name and status; a click focuses it, ✕
-//              takes it out, and so does its right-click menu; dragging it picks the card up for
-//              the arrange view.
+//   "tabs"     the top bar while the mode is on: a tab per terminal in the grid (a click focuses
+//              it, ✕ on the focused one takes it out, right-click for its menu, dragging picks it
+//              up for the arrange view). With titles on each card (below) it has no tabs.
+//   "head"     a card's header, when titles are on each card: props().terminal's space, name and
+//              status; a click focuses it, ✕ takes it out, and so does its right-click menu;
+//              dragging it picks the card up for the arrange view.
+// Where the titles are is black-sun's setting "Grid view titles" (shared "black-sun.settings",
+// gridTitles): "tabs" (the default) names the terminals in the top bar and leaves each card as
+// the terminal alone, its border in the highlight color when it has the keyboard; "cards" gives
+// each card its header.
 //   "arrange"  the arrange view: the whole grid as small tiles (icon, name, space). Drag a tile onto
 //              another tile's edge to put it beside that tile; closer to the edge, beside the
 //              bigger group that ends there, up to the whole grid (the strip shows how far it
@@ -25,18 +30,21 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, shared, setShared, run, exec, theme, layout, panes, spaces, focused, window, settings, openOverlay, closeOverlay, nextCommand } from "herdr";
 import { layers, glowing } from "./fade.js";
-import { KEY, normalize, has, add, remove, setOn, inRow, isRow, nodeId, flat, place, find, prune, signature, arrange, depth, NEST, weights, geometry, hit, zones, landing, gapAt, resize, terminals, entries } from "./model.js";
+import { KEY, normalize, has, add, remove, setOn, inRow, nodeId, flat, place, find, prune, signature, arrange, depth, NEST, weights, geometry, hit, zones, landing, gapAt, resize, terminals, entries } from "./model.js";
 
 // Icons: the grid view itself, arranging it, and everything side by side in one row.
 const GRID = "mods/side-by-side/grid.svg";
 const ARRANGE = "mods/side-by-side/arrange.svg";
-const COLUMNS = "mods/side-by-side/columns.svg";
 // The arrange view's picture: space around the grid, between tiles, and above for its title.
 const BOX = { pad: 18, gap: 12, top: 52 };
 // How far a press must move before it is a drag.
 const DRAG = 6;
 const state = () => normalize(shared(KEY));
 const all = () => terminals(panes(), spaces());
+// Titles as tabs in the bar above the grid (the default), or as a header on each card.
+const asTabs = () => shared("black-sun.settings")?.gridTitles !== "cards";
+// A space's tag as a small square on its terminals' tabs and titles: a setting, off unless turned on.
+const squares = () => shared("black-sun.settings")?.tagSquares === true;
 
 // A space's tag color (black-sun's space tags), or null.
 function tagColor(space) {
@@ -56,10 +64,21 @@ function programIcon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
+// What an agent is doing, as one character in its status color: working (it slowly dims and
+// brightens), done, waiting for you, idle. The same in spaces-tree, black-sun-tabs and side-by-side.
+const STATUS_MARK = { working: "✻", done: "✓", blocked: "?", idle: "○" };
+// A working agent's character is animated, as a terminal program's is: braille dots going
+// around, a frame every 90 ms (natively: nothing is redrawn by the script for it). One waiting
+// for you pings like a sonar: a dot that swells into a ring and fades. One that is done is a
+// check mark that glints now and then.
+const WORKING = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const WAITING = ["·", "•", "●", "◉", "◎", "○", " ", " "];
+const FINISHED = [...Array(14).fill("✓"), "✦", "✧", "✦"];
 function statusMark(t, status) {
-  if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
-  if (status === "blocked" || status === "done") return div().size(6).flex_none().rounded(3).bg(t[status]);
-  return null;
+  const mark = STATUS_MARK[status];
+  if (!mark || status === "idle") return null;
+  const el = div().w(16).flex_none().flex().justify_center().text_size(15).font_bold().text_color(t[status] ?? t.dim);
+  return status === "working" ? el.frames(WORKING, 90) : status === "blocked" ? el.frames(WAITING, 140) : status === "done" ? el.frames(FINISHED, 160) : el.child(mark);
 }
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -71,7 +90,7 @@ function behind(e, on, hl, tag) {
   const opts = shared("black-sun.settings");
   const list = layers({ focused: on, tag, highlight: hl, status: e.status, opts });
   return {
-    faded: on && !!tag && opts?.fade !== false,
+    faded: on && !!tag && opts?.fade === true,
     // With status shown as the glow, no spinner or dot marks it.
     glowing: glowing(opts),
     els: list.map((l) => {
@@ -119,7 +138,7 @@ export default class SideBySide extends View {
     // The card with the keyboard has its border in the highlight color, so this is looked at
     // again whenever the keyboard moves. The shown tab's focused pane has it too (the layout's own
     // pane look, kept in step with the color).
-    return arrange(layout(), state(), live, highlight(), focused()?.terminal ?? null);
+    return arrange(layout(), state(), live, highlight(), focused()?.terminal ?? null, !asTabs());
   }
 
   // Brings the layout in step with the state. The same change isn't sent twice within a moment.
@@ -192,30 +211,64 @@ export default class SideBySide extends View {
     return h_flex().size_full().pr(10).gap(3).items_center().justify_end().overflow_hidden().bg(t.chrome).border_b(1).border_color(t.border)
       .when(s.on, (el) => el
         .child(button("sbs-arrange-button", ARRANGE, s.arrange ? "Done" : "Arrange", !!s.arrange,
-          s.arrange ? "Done arranging" : "Arrange: drag the terminals into rows and columns", () => this.toggleArrange()))
-        .child(button("sbs-row-button", COLUMNS, "Side by side", false,
-          isRow(s) ? "Everything is side by side in one row" : "Put everything side by side in one row, each the same width", () => this.sideBySide())))
+          s.arrange ? "Done arranging" : "Arrange: drag the terminals into rows and columns", () => this.toggleArrange())))
       .child(button("sbs-switch-button", GRID, count > 0 ? `Grid ${count}` : "Grid", s.on,
         s.on ? "Leave grid view: back to the space's tabs" : "Grid view: terminals from any spaces next to each other", () => this.toggle()));
   }
 
-  // The top bar while the mode is on: no tabs (each card's title says the same, and is what is
-  // clicked, dragged and closed), only + to add a terminal. The bar still drags the window.
+  // A terminal of the grid as a tab in the top bar, drawn as black-sun's tab bar draws a tab: the
+  // one with the keyboard in the highlight color (or fading into it from its space's tag).
+  renderTab(t, e) {
+    const terminal = e.terminal;
+    const on = focused()?.terminal === terminal;
+    const hl = highlight();
+    const tag = tagColor(e.space);
+    const pic = programIcon(e.program, 14, t.muted);
+    const back = behind(e, on, hl, tag);
+    const mark = back.glowing ? null : statusMark(t, e.status);
+    return h_flex().id(`sbs-tab-${terminal}`).relative().overflow_hidden().h(29).px(10).gap(7).items_center().flex_none().text_size(12.8)
+      .border(1).border_color(on ? hl + "aa" : t.chrome).bg(on && !back.faded ? hl + "38" : t.chrome).text_color(on ? t.foreground : t.muted)
+      .children(back.els)
+      .when(!on, (el) => el.hover((st) => st.bg(t.hover)))
+      .tooltip(e.spaceName ? `${e.name} · ${e.spaceName}` : e.name)
+      // Pressed: not a drag of the window. Dragged: picked up, to drop in the arrange view.
+      .on_mouse_down("left", (ev, cx) => { cx.stop_propagation(); this.pressedAt = ev.position; })
+      .on_mouse_move((ev) => {
+        const from = this.pressedAt;
+        if (from && Math.hypot(ev.position.x - from.x, ev.position.y - from.y) > DRAG) { this.pressedAt = null; this.carry(terminal); }
+      })
+      .on_mouse_up("left", () => { this.pressedAt = null; })
+      .on_click(() => run("pane.focus", { terminal }))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); menu(e); })
+      .when(squares(), (el) => el.child(div().size(8).flex_none().rounded(3).when(!!tag, (x) => x.bg(tag)).when(!tag, (x) => x.border(1).border_color(t.dim + "88"))))
+      .when(!!pic, (el) => el.child(pic))
+      .child(div().max_w(170).truncate().child(e.name))
+      .when(!!mark, (el) => el.child(mark))
+      .when(on, (el) => el.child(div().id(`sbs-tab-x-${terminal}`).flex_none().text_color(t.dim)
+        .hover((st) => st.text_color(t.foreground)).cursor_pointer()
+        .tooltip("Take out of the grid view (it keeps running)")
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => { cx.stop_propagation(); setShared(KEY, remove(state(), terminal)); cx.notify(); })
+        .child(svg("mods/pane/close.svg").size(12))));
+  }
+
+  // The top bar while the mode is on: a tab per terminal in the grid, and + to add one. With
+  // titles on each card it has no tabs (each card's title says the same, and is what is clicked,
+  // dragged and closed). The bar still drags the window.
   renderTabs(t) {
-    const count = entries(state(), all()).length;
+    const list = entries(state(), all());
+    const count = list.length;
+    const tabs = asTabs();
     // Room for the window buttons when the sidebar is narrow (as Herdr's tab bar leaves).
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     const left = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / (settings().zoom || 1) - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
     return h_flex().size_full().min_w(0).pl(left).pr(4).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .child(div().flex_1().min_w(0).px(4).truncate().text_size(12).text_color(t.dim).child(count ? `Grid view · ${count}` : "Grid view"))
-      .child(div().id("sbs-add").size(26).flex_none().flex().items_center().justify_center().text_color(t.dim)
-        .hover((st) => st.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-        .tooltip("Add a terminal or agent")
-        .on_mouse_down("left", stop)
-        .on_click(() => openOverlay({ mod: "side-by-side", kind: "popup", width: 300, height: 420, props: { part: "picker" } }))
-        .child("+"));
+      .on_mouse_up("left", () => { this.pressedAt = null; })
+      .when(tabs && count > 0, (el) => el.child(h_flex().id("sbs-tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
+        .children(list.map((e) => this.renderTab(t, e)))))
+      .when(!tabs || !count, (el) => el.child(div().flex_1().min_w(0).px(4).truncate().text_size(12).text_color(t.dim).child(count ? `Grid view · ${count}` : "Grid view")));
   }
 
   renderHead(t) {
@@ -241,7 +294,7 @@ export default class SideBySide extends View {
       })
       .on_mouse_up("left", () => { this.pressedAt = null; })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); menu(e); })
-      .child(div().size(9).flex_none().rounded(3).when(!!tag, (el) => el.bg(tag)).when(!tag, (el) => el.border(1).border_color(t.dim + "88")))
+      .when(squares(), (el) => el.child(div().size(9).flex_none().rounded(3).when(!!tag, (x) => x.bg(tag)).when(!tag, (x) => x.border(1).border_color(t.dim + "88"))))
       .when(!!pic, (el) => el.child(pic))
       .child(div().flex_shrink(0).max_w(220).truncate().text_color(on ? t.foreground : t.muted).child(e.name))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(e.spaceName))

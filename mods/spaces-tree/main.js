@@ -1,5 +1,5 @@
 // Workspace spaces (cloned from Herdr's `spaces`), with each space's agents listed
-// under it. A space's chevron folds its agents; the header's chevron folds or opens
+// under it. A double-click on a space folds its agents; the header's chevron folds or opens
 // them all. Folds are kept per space. Otherwise as `spaces`: worktrees under their checkout,
 // grouped by machine when more than one is known. Instead of a lettered avatar, a space shows
 // its tag (shared "black-sun.tags", see tags.js; made in black-sun's settings, given from the
@@ -20,14 +20,15 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand, notify, knownAgents } from "herdr";
-import { syncTargets, shortTitle, rowLabel, nameable, nameOptions, NEW } from "./names.js";
+import { syncTargets, shortTitle, rowLabel, nameable, nameOptions, kebab, NEW } from "./names.js";
 import { autoName, shortenTitle } from "./autoname.js";
 import { duration, track } from "./times.js";
 import { layers, glowing, wash } from "./fade.js";
 import { mode as numberMode, numbers, go } from "./numbers.js";
-import { KEY as EMPTY, step as emptyStep, placeholderTabs } from "./empty.js";
+import { KEY as EMPTY, step as emptyStep, placeholderTabs, counts as ownTabs, emptied } from "./empty.js";
 import { DRAG, half, landing } from "./reorder.js";
 import { KEY as TAGS, normalize as tagState, tagOf, tagName, tagNew, ink } from "./tags.js";
+import { inStack, viewSwitch } from "./view-switch.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -88,12 +89,21 @@ function agentIcon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
-function agentStatus(t, status, compact = false) {
-  if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
-  if (status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-  if (status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
-  if (status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-  return div().size(7).mx(3).flex_none().rounded(4).bg(status === "done" ? (t.done ?? t.dim) : t.dim + "00");
+// What an agent is doing, as one character in its status color: working (animated, below), done, waiting for you, idle. The same in spaces-tree, black-sun-tabs and side-by-side.
+// Idle has no mark: it is the resting state, and an empty place says so.
+const STATUS_MARK = { working: "✻", done: "✓", blocked: "?", idle: "" };
+// A working agent's character is animated, as a terminal program's is: braille dots going
+// around, a frame every 90 ms (natively: nothing is redrawn by the script for it). One waiting
+// for you pings like a sonar: a dot that swells into a ring and fades. One that is done is a
+// check mark that glints now and then.
+const WORKING = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const WAITING = ["·", "•", "●", "◉", "◎", "○", " ", " "];
+const FINISHED = [...Array(14).fill("✓"), "✦", "✧", "✦"];
+function agentStatus(t, status) {
+  const mark = STATUS_MARK[status];
+  const color = status === "working" ? t.working : status === "blocked" ? t.blocked : status === "done" ? (t.done ?? t.dim) : (t.idle ?? t.dim);
+  const el = div().w(18).flex_none().flex().items_center().justify_center().text_size(status === "idle" ? 12 : 16).font_bold().text_color(color);
+  return status === "working" ? el.frames(WORKING, 90) : status === "blocked" ? el.frames(WAITING, 140) : status === "done" ? el.frames(FINISHED, 160) : el.child(mark ?? "");
 }
 
 export default class Spaces extends View {
@@ -137,6 +147,14 @@ export default class Spaces extends View {
       for (;;) {
         const c = await nextCommand();
         if (c === "auto-name-all") { this.startAutoNameAll(cx); continue; }
+        // ⌘S (keys.json): the "new" dialog, for a new space. ⌘N: the same dialog, into the
+        // space you're in (a new space when there is none), as its box's + does.
+        if (c === "create") { this.openNew(null); continue; }
+        // ⌘R and F2 (keys.json): black-sun's rename dialog for the focused agent's tab (the
+        // shown tab when no agent has the keyboard); shift-F2: for the shown space.
+        if (c === "rename") { this.openRename("tab", agents().find((x) => x.focused)?.tab ?? focused()?.tab); continue; }
+        if (c === "rename-space") { this.openRename("space", spaces().find((s) => s.active)?.id); continue; }
+        if (c === "add") { this.openNew(spaces().find((s) => s.active)?.id ?? null); continue; }
         if (c.startsWith("new-")) { this.startAgent(c.slice(4)); continue; }
         // ⌘1–9 (keys.json): the tab with that number in the sidebar (numbers.js).
         if (/^go-\d$/.test(c)) {
@@ -218,9 +236,12 @@ export default class Spaces extends View {
         }
         continue;
       }
-      const row = shortTitle(title, opts.rowWords);
-      if (byId.get(tab)?.name !== name) run("tab.rename", { id: tab, name });
-      if (given[tab]?.tab !== name || given[tab]?.row !== row) { given[tab] = { tab: name, row, by: "sync" }; changed = true; }
+      // Every title is kebab-case: the one sync gives too.
+      const dashed = (s) => kebab(s) || s;
+      const row = dashed(shortTitle(title, opts.rowWords));
+      const tabName = dashed(name);
+      if (byId.get(tab)?.name !== tabName) run("tab.rename", { id: tab, name: tabName });
+      if (given[tab]?.tab !== tabName || given[tab]?.row !== row) { given[tab] = { tab: tabName, row, by: "sync" }; changed = true; }
     }
     if (changed) this.saveNames();
   }
@@ -507,26 +528,27 @@ export default class Spaces extends View {
     const here = beside ? focused()?.terminal === a.address : a.focused;
     const idle = a.status === "idle" && !here;
     const hl = highlight();
-    // Behind the row (fade.js): the focused one fades from its space's tag color into the
-    // highlight, and what the agent is doing glows in from the right. Each is a setting.
+    // Behind the row (fade.js), when turned on in the settings: the focused one fades from its
+    // space's tag color into the highlight, and what the agent is doing glows in from the right.
+    // Off (as they are unless turned on), the row is flat and a character says what it is doing.
     const tag = tagOf(this.tags ?? tagState(shared(TAGS)), a.space)?.color ?? null;
     const opts = shared("black-sun.settings");
-    const from = here && opts?.fade !== false ? tag : null;
+    const from = here && opts?.fade === true ? tag : null;
     const behind = layers({ focused: here, tag, highlight: hl, status: a.status, opts });
     const index = this.numbers?.get(a.tab);
     const since = this.changed?.[a.address]?.at;
     return h_flex()
       .id(`space-agent-${a.address}`)
-      .pl(tree ? 30 : 10)
+      // The same room on both sides, so the focused row's tint sits evenly around its text.
+      .pl(tree ? 22 : 8)
       .pr(8)
       .h(30)
       .flex_none()
       .gap(8)
       .items_center()
       .text_size(12.5)
-      // The focused one: tinted in the highlight color, with a bar of it down the left.
+      // The focused one: tinted in the highlight color, flat (or, with gradients on, fading into it).
       .relative()
-      .border_l(3).border_color(from ?? (here ? hl : hl + "00"))
       .when(here && !from, (el) => el.bg(hl + "38"))
       .children(behind.map((l) => {
         const el = h_flex().absolute().left(0).right(0).top(0).bottom(0)
@@ -549,48 +571,26 @@ export default class Spaces extends View {
         props: { kind: "agent", target: { terminal: a.address, tab: a.tab, pane: a.pane } } }))
       .child(div().w(10).flex_none().text_size(11.5).text_right().text_color(t.muted).child(index && index <= 9 ? String(index) : ""))
       .when(Boolean(pic), (el) => el.child(pic))
-      // The name, then right after it how long it has been in its status: a long name is cut
-      // short, the time always shows. The rest of the row is left for the glow (or the status).
+      // The name: a long one is cut short, so the time and the status at the right always show.
       .child(div().flex_shrink(1).min_w(0).truncate().text_color(idle ? t.muted : t.foreground).child(this.labels.get(a.address)))
-      .when(Boolean(since), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(Date.now() - since))))
       .child(div().flex_1().min_w(0))
       .when(a.address.includes("/"), (el) => el.child(div().flex_none().text_size(10).text_color(t.dim).child(a.address.split("/")[0])))
       .when(beside, (el) => el.child(svg("mods/side-by-side/grid.svg").size(11).flex_none().text_color(t.accent)))
+      // The row's right end holds one thing, flush with the edge: what the agent is doing, as its
+      // status character, when it has one (working, done, waiting for you); else how long it has
+      // been resting. With status shown as the glow there is no character, so the time stays.
       .child(this.naming?.has(a.address)
-        ? svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.accent).spin(900)
-        // With status shown as the glow there is no spinner, dot or badge; their place is kept.
-        : glowing(opts) ? div().w(14).flex_none() : agentStatus(t, a.status));
+        ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.accent).spin(900)
+        : !glowing(opts) && STATUS_MARK[a.status] ? agentStatus(t, a.status).justify_end()
+        : div().flex_none().min_w(18).text_right().text_size(10).text_color(t.dim).child(since ? duration(Date.now() - since) : ""));
   }
 
-  // A space's fold: its chevron; folded, how many agents, and the most urgent one's state.
-  // pen: the text color on a row drawn in its tag's color, else null.
-  spaceFold(w, list, t, pen = null) {
-    const open = !this.closed.has(w.id);
+  // A folded space's mark: what its most urgent agent is doing, since their rows are hidden.
+  // (A space folds and opens on a double-click of its row; how many it has is after its name.)
+  spaceFold(w, list, t) {
+    if (!this.closed.has(w.id)) return null;
     const top = list.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
-    return h_flex()
-      .id(`space-fold-${w.id}`)
-      .flex_none()
-      .h(18)
-      .px(3)
-      .gap(4)
-      .items_center()
-      .rounded(4)
-      .text_size(11)
-      .text_color(pen ? pen + "b3" : t.dim)
-      .cursor_pointer()
-      .hover((s) => (pen ? s.bg(pen + "22").text_color(pen) : s.bg(t.hover).text_color(t.foreground)))
-      .tooltip(open ? "Hide agents" : "Show agents")
-      // Not a press on the row: no select, no drag.
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        open ? this.closed.add(w.id) : this.closed.delete(w.id);
-        this.saveClosed();
-        cx.notify();
-      })
-      .when(!open && top && top !== "idle", (el) => el.child(agentStatus(t, top, true)))
-      .when(!open && list.length > 0, (el) => el.child(String(list.length)))
-      .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none());
+    return top && top !== "idle" ? agentStatus(t, top) : null;
   }
 
   // black-sun's space menu (sidebar-menu): start an agent here, then Herdr's own space items.
@@ -619,6 +619,25 @@ export default class Spaces extends View {
 
   // A new tab running an agent (keys.json "spaces-tree.new-<program key>", e.g. new-claude, or the
   // space menu) in that space, else the one you're in, as Herdr's + menu starts one.
+  // black-sun's "new" dialog (black-sun-new): a terminal or an agent, picked by its number, into
+  // this space (its id) or, with none, into a new space; then it asks for the folder. As tall as
+  // the longer of its two steps (the sizes are black-sun-new's model.js: a mod can't import another's files).
+  // black-sun's rename dialog (black-sun-rename), which keeps the name in kebab-case as it is
+  // typed: for a tab (an agent's title is its tab's name) or a space, with the name it has now.
+  openRename(kind, id) {
+    if (!id) return;
+    const all = spaces();
+    const tab = kind === "tab" ? all.flatMap((s) => s.tabs ?? []).find((x) => x.id === id) : null;
+    const value = kind === "space" ? all.find((s) => s.id === id)?.name ?? "" : tab?.named && tab.name !== NEW ? tab.name : "";
+    openOverlay({ mod: "black-sun-rename", kind: "dialog", width: 420, height: 214, props: { kind, id, value } });
+  }
+
+  openNew(space = null) {
+    const where = (space && spaces().find((s) => s.id === space)?.machine) || "";
+    const count = 1 + (shared("new-menu.agents")?.[where] ?? []).filter((a) => a.installed).length;
+    openOverlay({ mod: "black-sun-new", kind: "dialog", frame: "none", width: 360, height: 86 + Math.min(9, Math.max(6, count)) * 34, props: { space } });
+  }
+
   async startAgent(key, spaceId = null) {
     const space = spaces().find((s) => (spaceId ? s.id === spaceId : s.active));
     const where = space?.machine ?? "";
@@ -714,20 +733,7 @@ export default class Spaces extends View {
         .when(mine, (el) => el.border(2).border_color(highlight()))
         .when(!mine, (el) => el.border(1).border_color(t.border).p(1))
         .child(this.row(r, t, list))
-        .when(open && list.length > 0, (el) => el.child(v_flex().p(6).gap(5).children(list.map((a) => this.agentRow(a, r.tree, t)))))
-        // A space with no agents: a row to add one (a setting, on unless turned off). It shows the
-        // space and opens the menu + in the tab bar opens, which adds to the shown space.
-        // Folded (its own chevron, or fold all), the space is only its row.
-        .when(open && !list.some((a) => !a.plain) && shared("black-sun.settings")?.emptyAdd !== false, (el) => el.child(v_flex().p(6).child(
-          h_flex().id(`space-add-${r.w.id}`).h(30).pl(10).pr(8).gap(8).items_center().text_size(12.5).text_color(t.dim).cursor_pointer()
-            .border(1).border_color(t.border).hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click(() => {
-              run("space.select", { id: r.w.id });
-              openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
-            })
-            .child(svg("mods/workspace-chrome/plus.svg").size(13).flex_none())
-            .child(div().min_w(0).truncate().child("Add terminal or agent")))));
+        .when(open && list.length > 0, (el) => el.child(v_flex().p(6).gap(5).children(list.map((a) => this.agentRow(a, r.tree, t)))));
       if (this.drop?.id !== r.w.id) return [box];
       return this.drop.after ? [box, this.slot(t)] : [this.slot(t), box];
     };
@@ -835,6 +841,8 @@ export default class Spaces extends View {
     // With gradients on spaces (black-sun-settings; off unless turned on), a tagged space has its color coming in from
     // the left edge in place of the square.
     const washed = !rows && !tree && !!tag && shared("black-sun.settings")?.wash === true;
+    // The square is a setting (black-sun-settings, "Tag squares"), off unless turned on.
+    const squares = shared("black-sun.settings")?.tagSquares === true;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -846,10 +854,18 @@ export default class Spaces extends View {
       .justify_center()
       .when(Boolean(paint), (el) => el.bg(paint).border(2).border_color(on ? t.foreground : paint))
       .when(Boolean(paint) && !on, (el) => el.hover((s) => s.opacity(0.88)))
-      .when(!paint && on, (el) => el.bg(quiet(t)))
-      .when(!paint && !on, (el) => el.hover((s) => s.bg(t.hover)))
+      // A space's row has no fill of its own, selected or under the pointer: the box's border
+      // says which is selected.
       // Pressed: a click selects it; moved far enough, it is dragged (the list takes the release).
-      .on_mouse_down("left", (ev) => {
+      .on_mouse_down("left", (ev, cx) => {
+        // A double-click folds or opens the space, when it has something under its row.
+        if (ev.click_count === 2 && list.length > 0) {
+          this.closed.has(w.id) ? this.closed.delete(w.id) : this.closed.add(w.id);
+          this.saveClosed();
+          this.pressed = null;
+          cx.notify();
+          return;
+        }
         this.pressed = w.id;
         this.from = ev.position;
         this.dragging = false;
@@ -864,11 +880,16 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(pen ? pen + "b3" : t.dim)))
-          .when(!tree && !rows && !washed, el => el.child(square))
-          .child(div().flex_shrink(0).max_w(150).truncate().text_color(pen ?? t.foreground).child(w.name))
+          .when(!tree && !rows && !washed && squares, el => el.child(square))
+          // The name, then how many terminals and agents it has when more than one ("temp-1 2"): the
+          // number is the size of the row numbers, and sits on the name's baseline.
+          .child(h_flex().flex_shrink(0).gap(6).items_baseline()
+            .child(div().flex_shrink(0).max_w(150).truncate().text_color(pen ?? t.foreground).child(w.name))
+            .when(list.length > 1, (el) => el.child(div().flex_none().text_size(11.5).text_color(pen ? pen + "b3" : t.dim).child(String(list.length)))))
           .child(g ? this.gitTail(g, tree, w.name, t, pen) : div().flex_1())
-          // A space folds when it has something under its row: agents, terminals, or the row to add one.
-          .when(list.length > 0 || shared("black-sun.settings")?.emptyAdd !== false, (el) => el.child(this.spaceFold(w, list, t, pen))),
+          // No buttons on the row: removing the space and adding to it are in its right-click menu.
+          // Folded (by a double-click on the row), it shows what its most urgent agent is doing.
+          .when(Boolean(this.spaceFold(w, list, t)), (el) => el.child(this.spaceFold(w, list, t))),
       );
   }
 
@@ -878,9 +899,9 @@ export default class Spaces extends View {
     if (!w) return [];
     const tag = tagOf(this.tags ?? tagState(shared(TAGS)), w.id);
     return [
-      div().size(14).flex_none().rounded(4)
+      ...(shared("black-sun.settings")?.tagSquares === true ? [div().size(14).flex_none().rounded(4)
         .when(Boolean(tag), (el) => el.bg(tag.color))
-        .when(!tag, (el) => el.border(1.5).border_color(t.dim + "88")),
+        .when(!tag, (el) => el.border(1.5).border_color(t.dim + "88"))] : []),
       div().min_w(0).truncate().text_color(t.foreground).child(w.name),
     ];
   }
@@ -940,6 +961,17 @@ export default class Spaces extends View {
     this.emptying = made.pending;
     if (made.placeholders !== held) setShared(EMPTY, made.placeholders);
     for (const [command, args] of made.actions) run(command, args);
+    // A space whose last terminal or agent was just closed stays, empty: offer to close it too
+    // (Herdr's confirm dialog: Enter closes it, Esc keeps it).
+    const own = ownTabs(sp, made.placeholders);
+    for (const id of emptied(this.own, own)) {
+      const w = sp.find((s) => s.id === id);
+      openOverlay({ mod: "confirm", kind: "dialog", width: 420, height: 190, props: {
+        title: `Close the space “${w.name}” too?`,
+        detail: "Its last terminal or agent was closed. Enter closes the space; Esc keeps it, empty.",
+        command: { name: "space.close", args: { id, confirmed: true } } } });
+    }
+    this.own = own;
     const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
     let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
     for (const p of sp) {
@@ -974,7 +1006,7 @@ export default class Spaces extends View {
       a.plain ? (/^tb\d+$/.test(tabs.get(a.tab)?.name ?? "tb0") ? a.program?.name || "Terminal" : tabs.get(a.tab).name)
         : rowLabel(a, tabs.get(a.tab), given[a.tab], rowWords)]));
     // Fold all: every space with something under its row (with the add row on, that is every space).
-    const withAgents = sp.filter((s) => this.byspace.has(s.id) || shared("black-sun.settings")?.emptyAdd !== false).map((s) => s.id);
+    const withAgents = sp.filter((s) => this.byspace.has(s.id)).map((s) => s.id);
     const anyOpen = withAgents.some((id) => !this.closed.has(id));
     return v_flex().id("spaces-root").relative().size_full().min_h(0).bg(t.chrome).text_size(13)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
@@ -995,17 +1027,9 @@ export default class Spaces extends View {
       .on_hover((hovered, cx) => { if (!hovered && this.pressed !== null) { this.endDrag(false); cx.notify(); } })
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
-        .when(!collapsed, el => el.child("Spaces"))
+        .when(!collapsed, el => el.child(inStack() ? viewSwitch(t, "spaces", false) : "Spaces"))
+        .when(collapsed && inStack(), el => el.child(viewSwitch(t, "spaces", true)))
         .when(!collapsed, el => el.child(div().flex_1()))
-        .when(!collapsed && withAgents.length > 0, el => el.child(div().id("space-fold-all").size(26).flex_none().flex().items_center().justify_center().rounded(6)
-          .hover(s => s.bg(t.hover).text_color(t.foreground))
-          .tooltip(anyOpen ? "Fold every space: only the spaces show" : "Unfold every space")
-          .on_click((_e, cx) => {
-            for (const id of withAgents) anyOpen ? this.closed.add(id) : this.closed.delete(id);
-            this.saveClosed();
-            cx.notify();
-          })
-          .child(svg(`mods/workspace-chrome/chevron-${anyOpen ? "down" : "right"}.svg`).size(13))))
         // black-sun's settings dialog (black-sun-settings).
         .when(!collapsed, el => el.child(div().id("bs-settings").size(26).flex_none().flex().items_center().justify_center().rounded(6)
           .hover(s => s.bg(t.hover).text_color(t.foreground))
@@ -1017,8 +1041,20 @@ export default class Spaces extends View {
             openOverlay({ mod: "black-sun-settings", kind: "window", key: "black-sun-settings", width, height });
           })
           .child(svg("mods/workspace-chrome/settings.svg").size(13))))
+        // + starts a new space: the "new" dialog asks what with, a terminal or an agent.
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+          .tooltip("New space")
+          .on_click(() => this.openNew(null)).child(svg("mods/workspace-chrome/plus.svg").size(14)))
+        // Fold all, last: the chevron is at the right end here as it is on each space's row.
+        .when(!collapsed && withAgents.length > 0, el => el.child(div().id("space-fold-all").size(26).flex_none().flex().items_center().justify_center().rounded(6)
+          .hover(s => s.bg(t.hover).text_color(t.foreground))
+          .tooltip(anyOpen ? "Fold every space: only the spaces show" : "Unfold every space")
+          .on_click((_e, cx) => {
+            for (const id of withAgents) anyOpen ? this.closed.add(id) : this.closed.delete(id);
+            this.saveClosed();
+            cx.notify();
+          })
+          .child(svg(`mods/workspace-chrome/chevron-${anyOpen ? "down" : "right"}.svg`).size(13)))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always")
         .on_mouse_up("left", (_e, cx) => {
           this.grabbed = null;

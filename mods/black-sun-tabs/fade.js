@@ -63,18 +63,18 @@ export function pulse(color) {
 // The layers behind an agent's row, tab or card header, back to front: each { slices, loop? }
 // (loop: its opacity swings, see pulse()).
 // focused: it has the keyboard; tag: its space's tag color or null; highlight: the highlight color;
-// status: what it is doing; opts: { fade, glow, pulse } the settings (each on unless false).
+// status: what it is doing; opts: { fade, glow, pulse } the settings (each off unless true).
 export function layers({ focused, tag, highlight, status, opts }) {
   const out = [];
-  if (focused && tag && opts?.fade !== false) out.push({ slices: fade(tag, highlight) });
-  const color = opts?.glow !== false ? statusColor(status) : null;
+  if (focused && tag && opts?.fade === true) out.push({ slices: fade(tag, highlight) });
+  const color = opts?.glow === true ? statusColor(status) : null;
   if (color && pulsing(status, opts)) out.push(...pulse(color));
   else if (color) out.push({ slices: glow(color, 72, 0.2, statusStrength(status)) });
   return out;
 }
 
 // Whether status shows as the glow: then nothing else marks it (no spinner, dot or badge).
-export const glowing = (opts) => opts?.glow !== false;
+export const glowing = (opts) => opts?.glow === true;
 
 // Whether an agent in this status has a pulsing glow.
-export const pulsing = (status, opts) => status === "working" && opts?.glow !== false && opts?.pulse !== false;
+export const pulsing = (status, opts) => status === "working" && opts?.glow === true && opts?.pulse === true;

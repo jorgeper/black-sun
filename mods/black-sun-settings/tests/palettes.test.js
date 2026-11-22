@@ -1,25 +1,26 @@
 // Run: node --test mods/black-sun-settings/tests/*.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SIZE, BUILTIN, normalize, paletteName, current, select, duplicate, remove, rename, setColor, restore, nearest, toHsv, fromHsv } from "../palettes.js";
+import { THEMES } from "../themes.js";
+import { SIZE, BUILTIN, THEME_PALETTE, forTheme, themesOf, selectBuiltin, normalize, paletteName, current, select, duplicate, remove, rename, setColor, restore, nearest, toHsv, fromHsv } from "../palettes.js";
 
-test("the built-in palettes: fifteen, each with SIZE colors, no color twice in one, ids and names all different", () => {
-  assert.equal(BUILTIN.length, 15);
+test("the built-in palettes: twenty, each with SIZE colors, no color twice in one, ids and names all different", () => {
+  assert.equal(BUILTIN.length, 20);
   for (const p of BUILTIN) {
     assert.equal(p.colors.length, SIZE, p.name);
     assert.ok(p.colors.every((c) => /^#[0-9a-f]{6}$/.test(c)), p.name);
     assert.equal(new Set(p.colors).size, SIZE, p.name);
   }
-  assert.equal(new Set(BUILTIN.map((p) => p.id)).size, 15);
-  assert.equal(new Set(BUILTIN.map((p) => p.name)).size, 15);
+  assert.equal(new Set(BUILTIN.map((p) => p.id)).size, 20);
+  assert.equal(new Set(BUILTIN.map((p) => p.name)).size, 20);
 });
 
 test("normalize: nothing saved is the built-in palettes, the first selected; bad parts are fixed", () => {
   const s = normalize(undefined);
-  assert.deepEqual([s.current, s.palettes.length, current(s).name], ["b1", 15, "Black Sun"]);
+  assert.deepEqual([s.current, s.palettes.length, current(s).name], ["b1", 20, "Black Sun"]);
   s.palettes[0].colors[0] = "#000000"; // a copy: the built-in ones stay as they are
   assert.equal(BUILTIN[0].colors[0], "#5b8def");
-  const t = normalize({ current: "gone", palettes: [{ id: "p1", name: 5, colors: ["#ABCDEF", "red"] }, { id: "p1" }, { name: "no id" }, null] });
+  const t = normalize({ current: "gone", known: BUILTIN.map((p) => p.id), palettes: [{ id: "p1", name: 5, colors: ["#ABCDEF", "red"] }, { id: "p1" }, { name: "no id" }, null] });
   assert.deepEqual(t.palettes.map((p) => p.id), ["p1"]);
   assert.deepEqual([t.current, t.palettes[0].name, t.palettes[0].colors.length], ["p1", "", SIZE]);
   assert.deepEqual(t.palettes[0].colors.slice(0, 3), ["#abcdef", BUILTIN[0].colors[1], BUILTIN[0].colors[2]]);
@@ -40,7 +41,7 @@ test("select, duplicate, rename, setColor, remove", () => {
   assert.equal(setColor(s, "p1", SIZE, "#112233"), s);
   // Removing the selected one selects the one before it; the last one can't go.
   s = remove(s, "p1");
-  assert.deepEqual([s.current, s.palettes.length], ["b3", 15]);
+  assert.deepEqual([s.current, s.palettes.length], ["b3", 20]);
   assert.equal(remove(s, "b1").current, "b3");
   const one = { current: "b1", palettes: [normalize(null).palettes[0]] };
   assert.equal(remove(one, "b1"), one);
@@ -73,4 +74,36 @@ test("toHsv, fromHsv: there and back", () => {
     const back = fromHsv(toHsv(c));
     for (const i of [1, 3, 5]) assert.ok(Math.abs(parseInt(c.slice(i, i + 2), 16) - parseInt(back.slice(i, i + 2), 16)) <= 4, `${c} -> ${back}`);
   }
+});
+
+test("every theme comes with a built-in palette, and a palette knows its themes", () => {
+  for (const t of THEMES) assert.ok(BUILTIN.some((p) => p.id === forTheme(t.id)), t.id);
+  for (const id of Object.keys(THEME_PALETTE)) assert.ok(THEMES.some((t) => t.id === id), id);
+  assert.equal(forTheme("graphite"), null);
+  assert.deepEqual(themesOf("b2"), ["nord"]);
+  assert.deepEqual(themesOf("b6"), ["solarized-dark", "solarized-light"]);
+  assert.deepEqual(themesOf("b9"), []);
+  assert.deepEqual(themesOf("p1"), []);
+});
+
+test("normalize: built-in palettes added since a state was saved join it once; removed ones stay removed", () => {
+  const old = { current: "p1", palettes: [...normalize(null).palettes.slice(0, 15).filter((p) => p.id !== "b5"), { id: "p1", name: "Mine", colors: BUILTIN[0].colors }] };
+  const s = normalize(old);
+  assert.deepEqual(s.palettes.map((p) => p.id), [...BUILTIN.map((p) => p.id).filter((id) => id !== "b5"), "p1"]);
+  assert.equal(s.current, "p1");
+  const less = remove(s, "b16");
+  assert.ok(!normalize(less).palettes.some((p) => p.id === "b16"));
+  assert.ok(!normalize(duplicate(less, "b1").state).palettes.some((p) => p.id === "b16"));
+  assert.ok(normalize(restore(less)).palettes.some((p) => p.id === "b16"));
+});
+
+test("selectBuiltin: a theme's palette selected, back after the built-in ones if it was removed", () => {
+  let s = duplicate(normalize(null), "b1").state;
+  assert.equal(selectBuiltin(s, "b18").current, "b18");
+  s = remove(s, "b18");
+  const r = selectBuiltin(s, "b18");
+  assert.equal(r.current, "b18");
+  assert.deepEqual(r.palettes.find((p) => p.id === "b18").colors, BUILTIN[17].colors);
+  assert.equal(r.palettes.at(-1).id, "b18");
+  assert.equal(selectBuiltin(s, "nope"), s);
 });

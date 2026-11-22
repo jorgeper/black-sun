@@ -109,15 +109,18 @@ export default class SkillTree extends View {
     const label = this.count == null ? "Skills" : `Skills · ${this.count}`;
     const open = () => openOverlay({ mod: "skill-tree", kind: "dialog", props: { agent: focusedAddress() }, width: 560, height: 640 });
     if (narrow()) {
-      return div().id("skills-btn").size_full().bg(t.chrome).flex().items_center().justify_center()
+      return div().id("skills-btn").size_full().bg(t.chrome).border_t(1).border_color(t.border).flex().items_center().justify_center()
         .cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .tooltip(label).on_click(open).child("◆");
     }
-    return div().size_full().bg(t.chrome).px(8).flex().items_center().child(
-      h_flex().id("skills-btn").w_full().h(26).px(8).gap(8).items_center().rounded(6).cursor_pointer()
-        .hover((s) => s.bg(t.hover)).on_click(open).tooltip("Skills this agent has loaded")
-        .child(div().text_size(12).text_color(t.dim).child("◆"))
-        .child(div().text_size(12.5).text_color(t.muted).child(label)));
+    // In the sidebar's tools row, beside MCP and usage: the word unless the sidebar is very narrow.
+    const roomy = (find(layout(), "sidebar")?.size?.px ?? Infinity) >= 250;
+    const short = this.count == null ? "–" : String(this.count);
+    return div().size_full().bg(t.chrome).border_t(1).border_color(t.border).pl(6).pr(0).flex().items_center().child(
+      h_flex().id("skills-btn").w_full().min_w(0).h(26).px(5).gap(5).items_center().rounded(6).cursor_pointer()
+        .hover((s) => s.bg(t.hover)).on_click(open).tooltip(roomy ? "Skills this agent has loaded" : `${label}: skills this agent has loaded`)
+        .child(div().flex_none().text_size(12).text_color(t.dim).child("◆"))
+        .child(div().min_w(0).truncate().text_size(12.5).text_color(t.muted).child(roomy ? (this.count == null ? "Skills" : `Skills ${this.count}`) : short)));
   }
 
   // The agent picker: a dropdown of every agent (Claude Code ones show what they loaded, others

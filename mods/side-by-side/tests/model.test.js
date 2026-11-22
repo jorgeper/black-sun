@@ -374,3 +374,21 @@ test("depth: how deep a value nests", () => {
   assert.equal(depth(at(flat)), 14);
   assert.equal(depth(at({ children: [{ children: [{ children: [card("t1")] }] }] })), 18);
 });
+
+test("arrange: cards without titles (titles shown as tabs) hold only the terminal, and switching redraws them", () => {
+  const s = st(() => R("t1", "t2"));
+  const kids = (t) => find(t, "sbs").children.map((c) => c.children.map((k) => k.id));
+  const bare = arrange(tree(), s, live, "#8b7cf6", "t1", false);
+  assert.deepEqual(kids(bare), [["sbs-t1-term"], ["sbs-t2-term"]]);
+  // The border still marks the one with the keyboard.
+  assert.deepEqual(find(bare, "sbs").children.map((c) => c.border), [{ width: 2, color: "#8b7cf6" }, { width: 2, color: "border" }]);
+  assert.equal(arrange(bare, s, live, "#8b7cf6", "t1", false), null);
+  // Titles back on each card: the kept cards get their header again, and keep their size.
+  find(bare, "sbs-t1").size = { weight: 2 };
+  const headed = arrange(bare, s, live, "#8b7cf6", "t1", true);
+  assert.deepEqual(kids(headed), [["sbs-t1-head", "sbs-t1-term"], ["sbs-t2-head", "sbs-t2-term"]]);
+  assert.deepEqual(find(headed, "sbs-t1").size, { weight: 2 });
+  assert.equal(arrange(headed, s, live, "#8b7cf6", "t1"), null);
+  assert.deepEqual(kids(arrange(headed, s, live, "#8b7cf6", "t1", false)), [["sbs-t1-term"], ["sbs-t2-term"]]);
+  assert.deepEqual(card("t9", null, false).children.map((k) => k.id), ["sbs-t9-term"]);
+});

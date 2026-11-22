@@ -1,7 +1,7 @@
 // Run: node --test mods/spaces-tree/tests/*.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MOD, step, placeholderTabs } from "../empty.js";
+import { MOD, step, placeholderTabs, counts, emptied } from "../empty.js";
 
 const tab = (id, flags = "") => ({ id, active: flags.includes("a"), settled: flags.includes("s") });
 const sp = (id, active, ...tabs) => ({ id, active, tabs });
@@ -48,4 +48,18 @@ test("a placeholder that never comes is given up on, and asked for again", () =>
   const r = step(spaces, { space: "s1", known: ["t1"], back: "t1", at: 0 }, {}, 6000);
   assert.deepEqual([r.actions.length, r.pending.at], [1, 6000]);
   assert.equal(step(spaces, { space: "closed", known: [], back: null, at: 0 }, {}, 10, false).pending, null);
+});
+
+test("counts and emptied: a space whose last own tab was closed, and is kept by its placeholder", () => {
+  const held = { s1: { tab: "e1" }, s2: { tab: "e2" } };
+  const before = counts([sp("s1", true, tab("t1", "a"), tab("e1", "s")), sp("s2", false, tab("t2", "a"), tab("t3"), tab("e2", "s"))], held);
+  assert.deepEqual(before, { s1: 1, s2: 2 });
+  const now = counts([sp("s1", true, tab("e1", "a")), sp("s2", false, tab("t2", "a"), tab("e2", "s")), sp("s3", false, tab("e3", "a"))], { ...held, s3: { tab: "e3" } });
+  assert.deepEqual(now, { s1: 0, s2: 1, s3: 0 });
+  // s1 was emptied; s2 still has a tab; s3 is new and was never seen with one.
+  assert.deepEqual(emptied(before, now), ["s1"]);
+  // Nothing known yet (the app just started), a space that is gone, one that stays empty: no offer.
+  assert.deepEqual(emptied(undefined, now), []);
+  assert.deepEqual(emptied(before, { s2: 1 }), []);
+  assert.deepEqual(emptied(now, now), []);
 });

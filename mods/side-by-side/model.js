@@ -161,17 +161,27 @@ export const layoutId = (n) => (isSplit(n) ? splitNodeId(n.id) : nodeId(n));
 // border color. As thick either way, so a terminal isn't resized when the keyboard moves.
 const edge = (color) => ({ width: 2, color: color ?? "border" });
 
-// One terminal: a card with a header (this mod, part "head") over the terminal itself.
+// A card's header (this mod, part "head"), and whether a card has one.
+const headOf = (terminal) => ({ id: `${nodeId(terminal)}-head`, type: "block", size: { px: 30 }, content: { mod: "side-by-side", props: { part: "head", terminal } } });
+const isHead = (n) => /-head$/.test(n?.id ?? "");
+const headed = (node) => (node.children ?? []).some(isHead);
+
+// One terminal: a card with a header over the terminal itself, or, with `head` false (the
+// terminals are named by tabs in the bar above), the terminal alone inside its border.
 // color: its border's, when it is the one with the keyboard.
-export function card(terminal, color = null) {
+export function card(terminal, color = null, head = true) {
   const id = nodeId(terminal);
   return {
     id, type: "column", background: "background", border: edge(color), resizable: false,
-    children: [
-      { id: `${id}-head`, type: "block", size: { px: 30 }, content: { mod: "side-by-side", props: { part: "head", terminal } } },
-      { id: `${id}-term`, type: "block", content: { terminal } },
-    ],
+    children: [...(head ? [headOf(terminal)] : []), { id: `${id}-term`, type: "block", content: { terminal } }],
   };
+}
+
+// A card from the layout, with or without its header as asked.
+function dressed(node, terminal, head) {
+  if (headed(node) === head) return node;
+  const rest = (node.children ?? []).filter((c) => !isHead(c));
+  return { ...node, children: head ? [headOf(terminal), ...rest] : rest };
 }
 
 // A card kept from the layout, with square corners.
@@ -185,13 +195,13 @@ const NODES = ["main", "tabs", "sbs", "sbs-tabs", "sbs-arrange"];
 const kind = (dir) => (dir === "col" ? "column" : "row");
 // A layout node of the grid as [id, type, children] (a card: its id, its border's color and
 // width; one from when cards had rounded corners is marked, so it is drawn again without them).
-const cardSign = (id, color) => `${id}|${color ?? ""}`;
+const cardSign = (id, color, head = true) => `${id}|${color ?? ""}${head ? "" : "|bare"}`;
 const outline = (n) => (/^sbs-split-/.test(n.id) ? [n.id, n.type, (n.children ?? []).map(outline)]
-  : n.id === EMPTY.id ? n.id : cardSign(n.id, n.border?.width === 2 && !n.focus ? n.border.color : null) + (n.radius ? ":round" : ""));
+  : n.id === EMPTY.id ? n.id : cardSign(n.id, n.border?.width === 2 && !n.focus ? n.border.color : null, !Array.isArray(n.children) || headed(n)) + (n.radius ? ":round" : ""));
 
 // How wide the buttons at the end of the top bar are ("sbs-switch", when the layout has it): the
-// switch alone, or with Arrange and Side by side beside it while the mode is on.
-export const SWITCH = { off: 96, on: 318 };
+// switch alone, or with Arrange beside it while the mode is on.
+export const SWITCH = { off: 96, on: 214 };
 
 // The shown tab's panes (layout node "main", when it has a pane look): their borders are as thick
 // as a card's, and the one with the keyboard has its border in the highlight color, as a card has.
@@ -211,16 +221,17 @@ export function signature(tree) {
 // terminal that is running (`live`, a Set of addresses). Splits and cards already there are
 // kept, and so the sizes dragged; the card of the terminal with the keyboard (`focused`) has its
 // border in `highlight` (a color), and so has the focused pane of the shown tab.
+// `head`: each card has its header; false when the bar above names the terminals as tabs.
 // Arranging: the arrange view shows in the grid's place. Off: the
 // tab is back and the grid holds no terminals.
-export function arrange(tree, state, live, highlight = "accent", focused = null) {
+export function arrange(tree, state, live, highlight = "accent", focused = null, head = true) {
   const color = (terminal) => (terminal === focused ? highlight : "border");
   const now = signature(tree);
   if (now === null) return null;
   const root = state.on ? prune(state.root, (a) => live.has(a)) : null;
   // The grid node itself is the top split (one terminal alone: a row of one).
   const top = isSplit(root) ? root : { dir: "row", items: root ? [root] : [] };
-  const want = (n) => (isSplit(n) ? [splitNodeId(n.id), kind(n.dir), n.items.map(want)] : cardSign(nodeId(n), color(n)));
+  const want = (n) => (isSplit(n) ? [splitNodeId(n.id), kind(n.dir), n.items.map(want)] : cardSign(nodeId(n), color(n), head));
   const arranging = state.on && !!state.arrange;
   const grid = top.items.length ? top.items.map(want) : [EMPTY.id];
   if (now === JSON.stringify([state.on, state.on, !state.on || arranging, !state.on, !arranging, kind(top.dir), grid, find(tree, "sbs-switch") ? SWITCH[state.on ? "on" : "off"] : null, paneLook(tree) ? [highlight, 2, 2] : null])) return null;
@@ -237,7 +248,7 @@ export function arrange(tree, state, live, highlight = "accent", focused = null)
   (node.children ?? []).forEach(collect);
   const build = (n) => (isSplit(n)
     ? { ...(old.get(splitNodeId(n.id)) ?? { id: splitNodeId(n.id), gap: 8 }), type: kind(n.dir), children: n.items.map(build) }
-    : old.has(nodeId(n)) ? { ...square(old.get(nodeId(n))), border: edge(color(n)) } : card(n, color(n)));
+    : old.has(nodeId(n)) ? { ...dressed(square(old.get(nodeId(n))), n, head), border: edge(color(n)) } : card(n, color(n), head));
   node.type = kind(top.dir);
   node.gap = 8;
   node.children = top.items.length ? top.items.map(build) : [old.get(EMPTY.id) ?? EMPTY];

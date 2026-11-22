@@ -4,6 +4,14 @@
 
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
 
+// A name in kebab-case, as every title in black-sun is: lower case, letters and digits, each run
+// of anything else a single "-", none at either end (black-sun-rename's kebab.js is the same).
+export function kebab(s) {
+  return String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+}
+// Kebab-case, or the name itself when nothing would be left of it.
+const dashed = (s) => kebab(s) || s;
+
 // The agent's own title when it says something: not the program's name or key, a path, or a
 // shell's user@host.
 export function telling(a) {
@@ -170,18 +178,19 @@ export function namePair(raw, { rowWords = ROW_WORDS, tabWords = TAB_WORDS } = {
   const lines = String(raw ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
   const row = cleanTitle(lines[0], rowWords);
   if (!row) return null;
-  return { row, tab: (lines[1] && cleanTitle(lines[1], tabWords)) || shortTitle(row, tabWords) };
+  return { row: dashed(row), tab: dashed((lines[1] && cleanTitle(lines[1], tabWords)) || shortTitle(row, tabWords)) };
 }
 
 // An agent row's name: the row name while its tab still carries the tab name we gave it; else
 // the agent's own title unless a person named the tab (not just with the program's name), then
-// that name; else the program. Titles at most rowWords words.
+// that name; else the program. Titles at most rowWords words, and in kebab-case (names given
+// before that was the rule show that way too); NEW and the program's own name stay as they are.
 export function rowLabel(a, tab, given, rowWords = ROW_WORDS) {
-  if (given && tab?.named && tab.name === given.tab && given.row) return given.row;
+  if (given && tab?.named && tab.name === given.tab && given.row) return dashed(given.row);
   const prog = a.program?.name;
   const live = telling(a);
-  if (live && !(tab?.named && tab.name !== prog)) return shortTitle(threadTitle(live) ?? live, rowWords);
-  if (tab?.named) return tab.name;
+  if (live && !(tab?.named && tab.name !== prog)) return dashed(shortTitle(threadTitle(live) ?? live, rowWords));
+  if (tab?.named) return tab.name === NEW || tab.name === prog ? tab.name : dashed(tab.name);
   return prog || clean(a.title) || a.address;
 }
 

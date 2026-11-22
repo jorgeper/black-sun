@@ -64,3 +64,16 @@ export function step(spaces, pending, placeholders, now, on = true) {
 
 // The placeholder tabs' ids: left out of the tab bar and of the numbers.
 export const placeholderTabs = (placeholders) => new Set(Object.values(placeholders && typeof placeholders === "object" ? placeholders : {}).map((p) => p?.tab).filter(Boolean));
+
+// How many tabs of its own each space has, its placeholder not counted: { <space id>: n }.
+export function counts(spaces, placeholders) {
+  const hidden = placeholderTabs(placeholders);
+  return Object.fromEntries((spaces ?? []).map((s) => [s.id, (s.tabs ?? []).filter((t) => !hidden.has(t.id)).length]));
+}
+
+// The spaces that were just emptied: they had tabs of their own at the last look (`before`, a
+// counts()), have none now, and are still there (their placeholder keeps them). Those are the
+// ones to offer to close. A space first seen now, or gone, isn't one.
+export function emptied(before, now) {
+  return Object.keys(now ?? {}).filter((id) => now[id] === 0 && (before?.[id] ?? 0) > 0);
+}

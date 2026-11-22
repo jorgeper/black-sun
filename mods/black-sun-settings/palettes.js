@@ -5,6 +5,9 @@
 // (a tag's, the highlight) is one of its colors, remembered by its place in the palette (its slot),
 // so selecting another palette, or changing a color, recolors them all (main.js does that, with
 // tags.js recolor()). The built-in ones have ids b1, b2, ...; ones a person makes, p1, p2, ...
+// Every theme (themes.js) comes with one of the built-in palettes (THEME_PALETTE), in colors that
+// go with it. `known`: the built-in ids this state has been offered, so one added in a later
+// version shows up once, and one a person removed stays removed.
 
 export const KEY = "black-sun.palettes";
 export const SIZE = 12;
@@ -29,8 +32,37 @@ export const BUILTIN = [
   P("b14", "Neon", "ff006e fb5607 ffbe0b 8338ec 3a86ff 06d6a0 00f5d4 f15bb5 9b5de5 fee440 00bbf9 ef476f"),
   // Opposites on the wheel: blues against oranges, with two greens between.
   P("b15", "Blue & Orange", "1d4e89 2a6fb0 3f8fd2 6aaee0 9bcbee f4a259 f28c28 e76f51 d1495b bc4b51 8cb369 5b8e7d"),
+  // The palettes of the themes that had none: each theme's own colors.
+  P("b16", "Monokai", "f92672 fd971f e6db74 a6e22e a1efe4 66d9ef ae81ff fd5ff0 e69f66 86b42b cfcfc2 75715e"),
+  // Gruvbox's darker colors, for its light background.
+  P("b17", "Gruvbox Light", "9d0006 af3a03 b57614 79740e 427b58 076678 8f3f71 cc241d d65d0e d79921 458588 b16286"),
+  P("b18", "One Dark", "e06c75 d19a66 e5c07b 98c379 56b6c2 61afef c678dd be5046 528bff abb2bf 7f848e 5c6370"),
+  P("b19", "Anthropic Dark", "d97757 d1675a d4a27f e3c39f a3bd82 788c5d 8fb8ae 6a9bcc cbcadb c46686 d98aa5 c2c0b6"),
+  P("b20", "Anthropic Light", "c96442 b5473a b8863e 9a6a2f 788c5d 5f7343 3f7d72 5fa093 3f6f9f 6a9bcc a04a6b c46686"),
 ];
 const builtin = () => BUILTIN.map((p) => ({ ...p, colors: [...p.colors] }));
+const IDS = BUILTIN.map((p) => p.id);
+// The built-in ones there were before `known` was kept.
+const FIRST = IDS.slice(0, 15);
+
+// The palette each theme comes with, by the theme's id (themes.js). Solarized's colors are made
+// for both of its backgrounds, so its two themes share one.
+export const THEME_PALETTE = {
+  "black-sun": "b1", nord: "b2", "catppuccin-mocha": "b3", dracula: "b4", "gruvbox-dark": "b5",
+  "solarized-dark": "b6", "solarized-light": "b6", "tokyo-night": "b7", "rose-pine": "b8",
+  monokai: "b16", "gruvbox-light": "b17", "one-dark": "b18", "anthropic-dark": "b19", "anthropic-light": "b20",
+};
+// A theme's palette id (null for a theme that isn't black-sun's).
+export const forTheme = (themeId) => THEME_PALETTE[themeId] ?? null;
+// The ids of the themes a palette comes with; none for one that is only a palette.
+export const themesOf = (id) => Object.keys(THEME_PALETTE).filter((k) => THEME_PALETTE[k] === id);
+
+// `more` put after the last built-in palette of `palettes` (before a person's own).
+function withBuiltin(palettes, more) {
+  let at = 0;
+  palettes.forEach((p, i) => { if (IDS.includes(p.id)) at = i + 1; });
+  return [...palettes.slice(0, at), ...more, ...palettes.slice(at)];
+}
 
 // Nothing saved (or nothing usable) is the built-in palettes with the first selected. A palette
 // keeps its good colors, takes the first palette's for the rest, and has SIZE of them.
@@ -48,8 +80,11 @@ export function normalize(raw) {
       colors: BUILTIN[0].colors.map((c, i) => (HEX.test(given[i]) ? given[i].toLowerCase() : c)),
     });
   }
-  if (!palettes.length) return { current: BUILTIN[0].id, palettes: builtin() };
-  return { current: seen.has(r.current) ? r.current : palettes[0].id, palettes };
+  if (!palettes.length) return { current: BUILTIN[0].id, palettes: builtin(), known: IDS };
+  // Built-in ones this state was never offered (added since it was saved) join the others.
+  const known = Array.isArray(r.known) ? r.known : FIRST;
+  const fresh = builtin().filter((p) => !known.includes(p.id) && !seen.has(p.id));
+  return { current: seen.has(r.current) ? r.current : palettes[0].id, palettes: fresh.length ? withBuiltin(palettes, fresh) : palettes, known: IDS };
 }
 
 export const paletteName = (p) => p?.name.trim() || "Untitled palette";
@@ -60,13 +95,20 @@ export function select(state, id) {
   return state.palettes.some((p) => p.id === id) ? { ...state, current: id } : state;
 }
 
+// A theme's palette selected; one a person removed is back first, as it came.
+export function selectBuiltin(state, id) {
+  if (state.palettes.some((p) => p.id === id)) return select(state, id);
+  const back = builtin().filter((p) => p.id === id);
+  return back.length ? { ...state, current: id, palettes: withBuiltin(state.palettes, back) } : state;
+}
+
 // A copy of a palette, right after it, selected. Returns { state, id }.
 export function duplicate(state, id) {
   const at = state.palettes.findIndex((p) => p.id === id);
   if (at < 0) return { state, id: null };
   const n = state.palettes.reduce((m, p) => Math.max(m, Number(/^p(\d+)$/.exec(p.id)?.[1] ?? 0)), 0) + 1;
   const copy = { id: `p${n}`, name: `${paletteName(state.palettes[at])} copy`, colors: [...state.palettes[at].colors] };
-  return { state: { current: copy.id, palettes: [...state.palettes.slice(0, at + 1), copy, ...state.palettes.slice(at + 1)] }, id: copy.id };
+  return { state: { ...state, current: copy.id, palettes: [...state.palettes.slice(0, at + 1), copy, ...state.palettes.slice(at + 1)] }, id: copy.id };
 }
 
 // The palette gone (never the last one). If it was the selected one, the one before it is.
@@ -74,7 +116,7 @@ export function remove(state, id) {
   const at = state.palettes.findIndex((p) => p.id === id);
   if (at < 0 || state.palettes.length < 2) return state;
   const palettes = state.palettes.filter((p) => p.id !== id);
-  return { current: state.current === id ? palettes[Math.max(0, at - 1)].id : state.current, palettes };
+  return { ...state, current: state.current === id ? palettes[Math.max(0, at - 1)].id : state.current, palettes };
 }
 
 export function rename(state, id, name) {
@@ -92,7 +134,7 @@ export function setColor(state, id, slot, color) {
 export function restore(state) {
   const own = state.palettes.filter((p) => !BUILTIN.some((b) => b.id === p.id));
   const palettes = [...builtin(), ...own];
-  return { current: palettes.some((p) => p.id === state.current) ? state.current : palettes[0].id, palettes };
+  return { ...state, current: palettes.some((p) => p.id === state.current) ? state.current : palettes[0].id, palettes };
 }
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

@@ -132,18 +132,18 @@ test("shortTitle and cleanTitle take a word limit (row names: 5)", () => {
   assert.equal(cleanTitle("Herdr agent rename menu and hotkeys", 5), "Herdr agent rename menu hotkeys");
 });
 
-test("namePair reads Haiku's two lines: a row name (5 words) and a tab name (3)", () => {
-  assert.deepEqual(namePair("Row: Agent rename menu with hotkeys\nTab: Agent rename menu\n"), { row: "Agent rename menu with hotkeys", tab: "Agent rename menu" });
-  assert.deepEqual(namePair("Building the MCP servers dialog for Herdr"), { row: "Building MCP servers dialog Herdr", tab: "Building MCP servers" });
+test("namePair reads Haiku's two lines: a row name (5 words) and a tab name (3), both in kebab-case", () => {
+  assert.deepEqual(namePair("Row: Agent rename menu with hotkeys\nTab: Agent rename menu\n"), { row: "agent-rename-menu-with-hotkeys", tab: "agent-rename-menu" });
+  assert.deepEqual(namePair("Building the MCP servers dialog for Herdr"), { row: "building-mcp-servers-dialog-herdr", tab: "building-mcp-servers" });
   assert.equal(namePair(""), null);
 });
 
 test("rowLabel: the row name while the tab still carries the tab name we gave it, else as before but at most 5 words", () => {
   const tab = (name, named = true) => ({ id: "a", name, named });
   const a = ag({ tab: "a", title: "Copying backup files to a spare disk now" });
-  assert.equal(rowLabel(a, tab("Backup disk copy"), { tab: "Backup disk copy", row: "Copying backup files to disk", by: "sync" }), "Copying backup files to disk");
-  assert.equal(rowLabel(a, tab("My own name"), { tab: "Backup disk copy", row: "x", by: "sync" }), "My own name");
-  assert.equal(rowLabel(a, tab("1", false), null), "Copying backup files spare disk");
+  assert.equal(rowLabel(a, tab("Backup disk copy"), { tab: "Backup disk copy", row: "Copying backup files to disk", by: "sync" }), "copying-backup-files-to-disk");
+  assert.equal(rowLabel(a, tab("My own name"), { tab: "Backup disk copy", row: "x", by: "sync" }), "my-own-name");
+  assert.equal(rowLabel(a, tab("1", false), null), "copying-backup-files-spare-disk");
   assert.equal(rowLabel(ag({ tab: "a", title: "Claude Code" }), tab("1", false), null), "Claude Code");
 });
 
@@ -176,9 +176,9 @@ test("nameOptions reads black-sun's settings: sync, word limits and Haiku, with 
 });
 
 test("namePair and rowLabel take the word limits", () => {
-  assert.deepEqual(namePair("Row: Agent rename menu with hotkeys\nTab: Agent rename menu", { rowWords: 3, tabWords: 2 }), { row: "Agent rename menu", tab: "Agent rename" });
+  assert.deepEqual(namePair("Row: Agent rename menu with hotkeys\nTab: Agent rename menu", { rowWords: 3, tabWords: 2 }), { row: "agent-rename-menu", tab: "agent-rename" });
   const a = ag({ tab: "a", title: "Copying backup files to a spare disk now" });
-  assert.equal(rowLabel(a, { id: "a", name: "1", named: false }, null, 7), "Copying backup files spare disk now");
+  assert.equal(rowLabel(a, { id: "a", name: "1", named: false }, null, 7), "copying-backup-files-spare-disk-now");
 });
 
 test("the Haiku prompts say the word limits", async () => {
