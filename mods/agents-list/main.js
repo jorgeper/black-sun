@@ -88,6 +88,13 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
+// black-sun's highlight color (black-sun-settings, "Highlight color"); null when it is None.
+function highlight() {
+  const c = shared("black-sun.settings")?.highlight;
+  if (c === null) return null;
+  return /^#[0-9a-f]{6}$/i.test(c) ? c : "#8b7cf6";
+}
+
 export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
@@ -216,7 +223,7 @@ export default class Agents extends View {
   // compact: a ! for blocked where a header already says "Needs you".
   status(t, a, compact = false) {
     const color = t[a.status] ?? t.dim;
-    if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
+    if (a.status === "working") return div().w(14).flex_none().flex().items_center().justify_center().text_size(ts(14)).font_bold().text_color(t.working).frames(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], 90);
     if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(ts(10.5)).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
     if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(ts(10.5)).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
     // Idle: a ring; done: a dot.
@@ -351,15 +358,14 @@ export default class Agents extends View {
       const name = full ? a.space_name || label(a) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
       return h_flex()
         .id(`ag-${a.address}`)
-        .px(8)
-        .h(30)
+        .px(10)
+        .h(28)
         .flex_none()
-        .rounded(8)
         .items_center()
-        .gap(9)
-        .when(a.focused, (el) => el.bg(t.selected))
+        .gap(7)
+        .when(a.focused, (el) => el.bg(highlight() ? highlight() + "38" : t.selected))
         .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
+        .when(!a.focused, (el) => el.hover((s) => s.bg(t.hover)))
         .on_hover((on, cx) => {
           if (on) this.hovered = a.address;
           else if (this.hovered === a.address) this.hovered = null;

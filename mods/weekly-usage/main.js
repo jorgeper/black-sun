@@ -11,7 +11,7 @@
 import { View, div, svg } from "gpui-kit";
 import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, layout, shared, setShared, run, props } from "herdr";
+import { exec, theme, layout, shared, setShared, run, props, openOverlay, focused } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -22,6 +22,9 @@ function find(node, id) {
   return null;
 }
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+
+// On the rail, when the usage bars' block is open at its full height, this block draws skills, MCP and the bars one under the other, and the tools row above it stays empty.
+const railStack = () => { const n = find(layout(), "usage"); return !!n && !n.hidden && (n.size?.px ?? 0) >= 84; };
 
 // The bars' block, and its height for each view.
 const BLOCK = "usage";
@@ -231,6 +234,7 @@ export default class UsageBars extends View {
       svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13));
     const base = h_flex().size_full().bg(t.chrome).items_center();
     if (narrow()) {
+      if (railStack()) return base;
       return base.id("usage-head").justify_center().cursor_pointer().on_click(() => toggleOpen())
         .child(v_flex().gap(3).children(rows.map(([id, label]) => this.thin(t, id, label, bars[id]))));
     }
@@ -256,6 +260,25 @@ export default class UsageBars extends View {
     if (this.head) return this.renderHead(t, rows, bars);
     const base = v_flex().size_full().min_h(0).bg(t.chrome);
     if (narrow()) {
+      // On the rail, under a tools row: skills, MCP and the bars one under the other, each in a
+      // row as tall and a button as wide as the Settings and Add machine buttons below. (At the
+      // compact height they stay in the tools row, the bars with them.)
+      if (find(layout(), "usage-head")) {
+        if (!railStack()) return base;
+        const agent = focused()?.terminal ?? focused()?.agent ?? null;
+        const mcp = shared("mcp-tree.count");
+        const tool = (id, glyph, tip, mod) => h_flex().id(id).relative().w(32).h(28).flex_none().items_center().justify_center().rounded(8)
+          .text_size(ts(13)).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
+          .on_click(() => openOverlay({ mod, kind: "dialog", props: { agent }, width: 560, height: 640 }))
+          .child(glyph);
+        return base.items_center()
+          .child(tool("rail-skills", "◆", "Skills this agent has loaded", "skill-tree"))
+          .child(tool("rail-mcp", "⬡", mcp ? `MCP: ${mcp.connected} of ${mcp.total} connected${mcp.failed ? `, ${mcp.failed} failed` : ""}` : "MCP servers this agent has", "mcp-tree")
+            .when(!!mcp?.failed, (el) => el.child(div().absolute().top(5).right(5).size(6).rounded(3).bg(t.blocked))))
+          .child(v_flex().id("rail-usage").w(32).h(28).flex_none().items_center().justify_center().gap(3).rounded(8).cursor_pointer()
+            .hover((s) => s.bg(t.hover)).on_click(() => toggleOpen())
+            .children(rows.map(([id, label]) => this.thin(t, id, label, bars[id]))));
+      }
       return base.items_center().justify_center().gap(6)
         .children(rows.map(([id, label]) => this.thin(t, id, label, bars[id])));
     }

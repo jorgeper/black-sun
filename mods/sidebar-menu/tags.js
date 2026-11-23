@@ -7,8 +7,8 @@
 // A tag's color is one of the selected palette's ("black-sun.palettes", black-sun-settings'
 // palettes.js): `slot` is its place there, `color` what that is now, so a mod that only draws
 // reads `color`. A tag from before there were palettes has no slot until recolor() gives it one.
-// A space has one tag or none. style "square": a colored square before the name; "row": the
-// whole row in the tag's color. default: the tag a new space starts with (a tag id), or null.
+// A space has one tag or none, and its name in the sidebar is in its tag's color. style "square":
+// a colored square before the name too (when squares are on); "row": the whole row in the tag's color. default: the tag a new space starts with (a tag id), or null.
 
 export const KEY = "black-sun.tags";
 export const STYLES = ["square", "row"];
@@ -81,6 +81,17 @@ export function assign(state, space, tag) {
   if (tag && state.tags.some((t) => t.id === tag)) spaces[space] = tag;
   else delete spaces[space];
   return { ...state, spaces };
+}
+
+// A space given the palette color at `slot` (picked in the space's menu): the first tag with that
+// slot, or a new unnamed one in that color. Returns { state, id }.
+export function assignSlot(state, space, slot, colors = COLORS) {
+  const at = slot % colors.length;
+  const have = state.tags.find((t) => t.slot === at);
+  if (have) return { state: assign(state, space, have.id), id: have.id };
+  const n = state.tags.reduce((m, t) => Math.max(m, Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0)), 0) + 1;
+  const id = `t${n}`;
+  return { state: assign({ ...state, tags: [...state.tags, { id, name: "", color: colors[at], slot: at }] }, space, id), id };
 }
 
 // The tag new spaces start with; null (or a tag that doesn't exist) for none.

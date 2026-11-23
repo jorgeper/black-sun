@@ -14,12 +14,12 @@ function find(node, id) {
   return null;
 }
 
-// The layout's name as one word in block letters (figlet's "pagga" font without its dotted
+// The layout's name as two words (a gap of three cells between them) in block letters (figlet's "pagga" font without its dotted
 // ground), colored left to right from the sun's violet halo to hot pink.
 const ART = [
-  "█▀▄ █   █▀█ █▀▀ █ █ █▀▀ █ █ █▀█",
-  "█▀▄ █   █▀█ █   █▀▄ ▀▀█ █ █ █ █",
-  "▀▀  ▀▀▀ ▀ ▀ ▀▀▀ ▀ ▀ ▀▀▀ ▀▀▀ ▀ ▀",
+  "█▀▄ █   █▀█ █▀▀ █ █   █▀▀ █ █ █▀█",
+  "█▀▄ █   █▀█ █   █▀▄   ▀▀█ █ █ █ █",
+  "▀▀  ▀▀▀ ▀ ▀ ▀▀▀ ▀ ▀   ▀▀▀ ▀▀▀ ▀ ▀",
 ];
 const COLS = Math.max(...ART.map((l) => l.length));
 const FROM = [0x70, 0x64, 0xce], TO = [0xea, 0x4c, 0x8c]; // violet to hot pink

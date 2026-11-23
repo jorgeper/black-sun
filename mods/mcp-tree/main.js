@@ -46,6 +46,10 @@ function programIcon(p, size, color) {
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 const focusedAddress = () => focused()?.terminal ?? focused()?.agent ?? null;
 
+// On the rail, when the usage bars' block is open at its full height, that block (weekly-usage)
+// draws skills, MCP and the bars one under the other, and the tools row above it stays empty.
+const railStack = () => { const n = find(layout(), "usage"); return !!n && !n.hidden && (n.size?.px ?? 0) >= 84; };
+
 const statusColor = (t, status) => ({ connected: t.done, failed: t.blocked, connecting: t.working })[status] ?? t.dim;
 const STATUS_TIP = {
   connected: "Connected", failed: "Failed to connect", connecting: "Still connecting",
@@ -83,6 +87,8 @@ export default class McpTree extends View {
         const t = entry ? await loadAgentTree(entry) : null;
         if (this.watching === address) this.count = t && !t.error ? countServers(t.groups) : null;
       } catch { this.count = null; }
+      // For the rail, where weekly-usage draws the MCP button (shared "mcp-tree.count").
+      if (JSON.stringify(shared("mcp-tree.count") ?? null) !== JSON.stringify(this.count ?? null)) setShared("mcp-tree.count", this.count ?? null);
       cx.notify();
     });
   }
@@ -114,6 +120,7 @@ export default class McpTree extends View {
     const open = () => openOverlay({ mod: "mcp-tree", kind: "dialog", props: { agent: focusedAddress() }, width: 560, height: 640 });
     const failedDot = (el) => el.child(div().w(6).h(6).rounded(3).flex_none().bg(t.blocked));
     if (narrow()) {
+      if (railStack()) return div().size_full().bg(t.chrome);
       return div().id("mcp-btn").size_full().bg(t.chrome).flex().items_center().justify_center().gap(3)
         .cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .tooltip(`${label} — ${tip}`).on_click(open).child("⬡")
@@ -122,7 +129,10 @@ export default class McpTree extends View {
     // In the sidebar's tools row, beside Skills and usage: the word unless the sidebar is very narrow;
     // a failed server is a red dot (the tooltip says how many).
     // The words need more room when every text is the terminals' size (Black Sun TUI, textsize.js).
-    const roomy = (find(layout(), "sidebar")?.size?.px ?? Infinity) >= (settings()?.theme === "black-sun-tui" ? 330 : 250);
+    // There (at its usual width) the words fit while the usage bars are open: the row's third part is then icons, not percentages.
+    const wide = find(layout(), "sidebar")?.size?.px ?? Infinity;
+    const bars = find(layout(), "usage");
+    const roomy = settings()?.theme === "black-sun-tui" ? wide >= 330 || (wide >= 290 && !!bars && !bars.hidden) : wide >= 250;
     const short = c == null ? "–" : String(c.total);
     return div().size_full().bg(t.chrome).px(2).flex().items_center().child(
       h_flex().id("mcp-btn").w_full().min_w(0).h(26).px(5).gap(5).items_center().rounded(6).cursor_pointer()

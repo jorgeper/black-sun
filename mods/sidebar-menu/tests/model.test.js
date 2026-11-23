@@ -7,7 +7,10 @@ const keys = { "spaces-tree.create": "cmd-s", "spaces-tree.add": "cmd-n", "space
 const keyOf = (a) => keys[a] ?? "";
 
 test("spaceItems: New space, Add to space, Rename, the worktree items, Remove, each with its key", () => {
-  const items = spaceItems("main", "s1", keyOf);
+  const all = spaceItems("main", "s1", keyOf);
+  // The row of palette colors that tags the space sits just above Remove.
+  assert.deepEqual(all.at(-2), { tags: "s1" });
+  const items = all.filter((i) => !i.tags);
   assert.deepEqual(items.map((i) => i.label), ["New space", "Add to space", "Rename", "New worktree", "Open worktree", "Remove"]);
   const [create, add, rename, worktree, , remove] = items;
   assert.deepEqual([create.create, create.key], [true, "cmd-s"]);
@@ -16,7 +19,7 @@ test("spaceItems: New space, Add to space, Rename, the worktree items, Remove, e
   assert.deepEqual([rename.rename, rename.cmd, rename.key, rename.gap], ["s1", undefined, "shift-f2", true]);
   assert.deepEqual(worktree, { label: "New worktree", icon: "mods/workspace-chrome/git-branch.svg", worktree: { space: "s1", action: "new" }, key: "" });
   assert.deepEqual([remove.cmd, remove.args, remove.gap], ["space.close", { id: "s1" }, true]);
-  // No agents listed one by one, and no tags.
+  // No agents listed one by one, and no tags listed one by one (the color row picks one).
   assert.ok(items.every((i) => !i.header && !i.agent && !("tag" in i)));
 });
 

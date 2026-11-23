@@ -100,4 +100,6 @@ test("spaceName and command: the typed name, or the offered one; a new space is 
   assert.deepEqual(command(claude, null, null, "x"), ["space.new", { name: "x", tab: NEW, argv: ["claude"] }]);
   // A tab added to a space isn't named here.
   assert.deepEqual(command(terminal, "sp1", "/a", "x"), ["tab.new", { space: "sp1", folder: "/a" }]);
+  // An agent added to a space: its tab is given the name.
+  assert.deepEqual(command(claude, "sp1", "/a", "temp-2"), ["tab.new", { name: "temp-2", space: "sp1", argv: ["claude"], folder: "/a" }]);
 });

@@ -95,7 +95,7 @@ export default class Tabs extends View {
         const el = h_flex().absolute().left(0).right(0).top(0).bottom(0).children(l.slices.map((x) => div().flex_basis(0).flex_grow(x.grow).min_w(0).h_full().bg(x.color)));
         return l.loop ? el.loop("opacity", l.loop) : el;
       });
-      return h_flex().id(`tab-${c.id}`).relative().overflow_hidden().h(29).px(10).gap(7).items_center().flex_none().text_size(ts(12.8))
+      return h_flex().id(`tab-${c.id}`).relative().overflow_hidden().h(28).px(10).gap(7).items_center().flex_none().text_size(ts(12.8))
         // A rename or status dot on this or an earlier tab can push the active one out.
         .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
         .border(1).border_color(t.chrome).bg(on && !faded ? (hl ? hl + "38" : t.selected) : t.chrome).text_color(on ? t.foreground : t.muted)
@@ -113,10 +113,10 @@ export default class Tabs extends View {
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
         // What its agent is doing, as a character (as on its sidebar row): working dims and brightens.
-        // Working is animated (braille dots going around, natively); waiting for you pings like a
-        // sonar (a dot that swells into a ring and fades); done is a check mark that glints now and then.
+        // Working is animated (braille dots going around, natively); waiting for you is the same
+        // dots in the theme's red; done is a check mark that glints now and then.
         .when(marks && c.status === "working", el => el.child(div().w(16).flex_none().flex().justify_center().text_size(ts(15)).font_bold().text_color(t.working).frames(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], 90)))
-        .when(marks && c.status === "blocked", el => el.child(div().w(16).flex_none().flex().justify_center().text_size(ts(15)).font_bold().text_color(t.blocked).frames(["·", "•", "●", "◉", "◎", "○", " ", " "], 140)))
+        .when(marks && c.status === "blocked", el => el.child(div().w(16).flex_none().flex().justify_center().text_size(ts(15)).font_bold().text_color(t.ansi1 ?? t.blocked).frames(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], 90)))
         .when(marks && c.status === "done", el => el.child(div().w(16).flex_none().flex().justify_center().text_size(ts(15)).font_bold().text_color(t.done).frames([...Array(14).fill("✓"), "✦", "✧", "✦"], 160)))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
     };
@@ -130,15 +130,17 @@ export default class Tabs extends View {
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
-        .text_size(ts(12)).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
-        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+      return h_flex().id(`panel-${id}`).h(28).px(10).gap(7).flex_none().items_center()
+        .text_size(ts(12)).bg(on ? (hl ? hl + "38" : t.selected) : t.chrome).text_color(on ? t.foreground : t.muted)
+        .when(!on, el => el.hover(s => s.bg(t.hover))).on_mouse_down("left", stop)
         .on_click(() => {
           if (on) run("layout.hide", { id: "panel" });
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label);
     };
-    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome)
+    // The bar is 37 high and its boxes 28, at its bottom: 9 above them, and the gap between the bar and
+    // the pane below, so a tab has the same room over and under it.
+    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).pt(9).gap(3).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)

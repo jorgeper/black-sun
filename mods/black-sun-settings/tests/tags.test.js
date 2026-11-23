@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COLORS, normalize, tagName, tagOf, addTag, updateTag, removeTag, assign, recolor, setStyle, setDefault, tagNew, contrast, ink } from "../tags.js";
+import { COLORS, normalize, tagName, tagOf, addTag, updateTag, removeTag, assign, assignSlot, recolor, setStyle, setDefault, tagNew, contrast, ink } from "../tags.js";
 
 test("normalize: nothing saved is no tags, squares", () => {
   assert.deepEqual(normalize(undefined), { style: "square", default: null, tags: [], spaces: {} });
@@ -84,6 +84,20 @@ test("ink: readable text on every tag color (at least 4.5:1), dark on light and 
   for (const c of COLORS) assert.ok(contrast(c, ink(c)) >= 4.5, `${c}: ${contrast(c, ink(c)).toFixed(2)}`);
   assert.equal(ink("#ffffff"), "#14161a");
   assert.equal(ink("#000000"), "#ffffff");
+});
+
+test("assignSlot: a palette color picked for a space reuses the tag in that color, or makes one", () => {
+  const colors = ["#111111", "#222222", "#333333"];
+  const a = assignSlot(normalize(undefined), "s1", 1, colors);
+  assert.deepEqual(a.state.tags, [{ id: "t1", name: "", color: "#222222", slot: 1 }]);
+  assert.equal(tagOf(a.state, "s1").id, "t1");
+  const b = assignSlot(a.state, "s2", 1, colors);
+  assert.equal(b.state.tags.length, 1);
+  assert.equal(tagOf(b.state, "s2").id, "t1");
+  const c = assignSlot(b.state, "s1", 2, colors);
+  assert.deepEqual(c.state.tags.map((t) => t.color), ["#222222", "#333333"]);
+  assert.equal(tagOf(c.state, "s1").id, "t2");
+  assert.equal(tagOf(c.state, "s2").id, "t1");
 });
 
 test("setDefault: a tag new spaces start with; gone when its tag is removed", () => {

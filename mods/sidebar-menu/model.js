@@ -1,11 +1,12 @@
 // sidebar-menu's pure logic (no Herdr imports; `node --test mods/sidebar-menu/tests/*.test.js`).
 
 // A space's menu: a new space, something new in this one (both open black-sun's "new" dialog,
-// which asks what to start), rename, worktrees by the space's checkout, grid view, remove.
+// which asks what to start), rename, worktrees by the space's checkout, grid view, its tag, remove.
 // git: "main" | "linked" | null; keyOf(action) -> the bound key or "".
 // Items: { label, icon, key, gap? } with one of: create: true (a new space), add: <space> (a
 // terminal or agent into it), rename: <space>, worktree: {...}, beside: true (the space's
-// terminals into, or out of, the grid view), or cmd + args (an app command).
+// terminals into, or out of, the grid view), tags: <space> (the row of palette colors that
+// tags it; not an item to pick with the keys), or cmd + args (an app command).
 // beside: "all" when every terminal of the space is in the grid, "some" when not, null when it has none.
 export function spaceItems(git, space, keyOf, beside = null) {
   return [
@@ -18,6 +19,7 @@ export function spaceItems(git, space, keyOf, beside = null) {
     ] : []),
     ...(git === "linked" ? [{ label: "Remove worktree", icon: "mods/workspace-chrome/git-branch.svg", worktree: { space, action: "remove" }, key: "" }] : []),
     ...(beside ? [{ label: beside === "all" ? "Remove from grid view" : "Add to grid view", icon: "mods/side-by-side/grid.svg", beside: true, key: "" }] : []),
+    { tags: space },
     { label: "Remove", icon: "mods/workspace-chrome/x.svg", cmd: "space.close", args: { id: space }, key: keyOf("space.close"), gap: true },
   ];
 }

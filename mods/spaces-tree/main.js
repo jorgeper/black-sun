@@ -9,8 +9,9 @@
 // the default tag, when one is set (the spaces already known are kept in localStorage "tags.seen").
 // While black-sun's grid view is on (shared "black-sun.sbs", the side-by-side mod), the
 // agents shown there are marked, their spaces are the selected ones, and a click on one focuses
-// it there. Dragging an agent row picks it up for that mod's arrange view (state `carry`), which
-// opens to take the drop.
+// it there. Dragging an agent or terminal row onto another space's box moves it there (move.js:
+// still running, as a new tab of that space); dragged out of the sidebar, it is picked up for
+// that mod's arrange view (state `carry`), which opens to take the drop.
 // A space stays when its last terminal is closed (empty.js; black-sun-settings "Spaces stay when empty").
 // Click to switch, right-click for its menu, drag to reorder; click an agent to focus it.
 // A dragged space (reorder.js) is drawn faint where it was, as a slot in the accent color where a
@@ -29,6 +30,7 @@ import { layers, glowing, wash } from "./fade.js";
 import { mode as numberMode, numbers, go } from "./numbers.js";
 import { KEY as EMPTY, step as emptyStep, placeholderTabs, counts as ownTabs, emptied } from "./empty.js";
 import { DRAG, half, landing } from "./reorder.js";
+import { dropTarget, newTabId, labelArgs, parked, carryOver } from "./move.js";
 import { KEY as TAGS, normalize as tagState, tagOf, tagName, tagNew, ink } from "./tags.js";
 import { inStack, viewSwitch } from "./view-switch.js";
 
@@ -44,6 +46,13 @@ function find(node, id) {
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
+// From the rail back to the width the sidebar had (black-sun-brand's button made it a rail and
+// kept that width; on the macOS rail the traffic lights take that button's place).
+function unfoldSidebar() {
+  setShared("sidebar.collapsed", false);
+  run("layout.resize", { id: "sidebar", px: shared("sidebar.width") ?? 268 });
+}
+
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
 function place(s, ps) {
@@ -58,11 +67,6 @@ function highlight() {
   return /^#[0-9a-f]{6}$/i.test(c) ? c : "#8b7cf6";
 }
 
-// black-sun's accent (black-sun-settings, "Accent color"): the selected space's name; null for none.
-function accent() {
-  const c = shared("black-sun.settings")?.accent;
-  return /^#[0-9a-f]{6}$/i.test(c) ? c : null;
-}
 
 // The selected space's background: the theme's "selected", most of the way back to the sidebar's
 // own color, so it reads as selected without being the brightest thing in the list.
@@ -104,16 +108,15 @@ function agentIcon(p, size, color) {
 const STATUS_MARK = { working: "✻", done: "✓", blocked: "?", idle: "" };
 // A working agent's character is animated, as a terminal program's is: braille dots going
 // around, a frame every 90 ms (natively: nothing is redrawn by the script for it). One waiting
-// for you pings like a sonar: a dot that swells into a ring and fades. One that is done is a
-// check mark that glints now and then.
+// for you is the same dots in the theme's red. One that is done is a check mark that glints now
+// and then.
 const WORKING = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const WAITING = ["·", "•", "●", "◉", "◎", "○", " ", " "];
 const FINISHED = [...Array(14).fill("✓"), "✦", "✧", "✦"];
 function agentStatus(t, status) {
   const mark = STATUS_MARK[status];
-  const color = status === "working" ? t.working : status === "blocked" ? t.blocked : status === "done" ? (t.done ?? t.dim) : (t.idle ?? t.dim);
+  const color = status === "working" ? t.working : status === "blocked" ? (t.ansi1 ?? t.blocked) : status === "done" ? (t.done ?? t.dim) : (t.idle ?? t.dim);
   const el = div().w(18).flex_none().flex().items_center().justify_center().text_size(ts(status === "idle" ? 12 : 16)).font_bold().text_color(color);
-  return status === "working" ? el.frames(WORKING, 90) : status === "blocked" ? el.frames(WAITING, 140) : status === "done" ? el.frames(FINISHED, 160) : el.child(mark ?? "");
+  return status === "working" ? el.frames(WORKING, 90) : status === "blocked" ? el.frames(WORKING, 90) : status === "done" ? el.frames(FINISHED, 160) : el.child(mark ?? "");
 }
 
 export default class Spaces extends View {
@@ -137,6 +140,11 @@ export default class Spaces extends View {
     this.dragging = false;
     this.drop = null;
     this.at = null;
+    // An agent or terminal row being moved to another space (move.js): `grabbed` when pressed,
+    // `moving` once dragged, `moveOver` the space whose box would take it.
+    this.grabbed = null;
+    this.moving = null;
+    this.moveOver = null;
     this.machines = [];
     this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
     for (const state of Object.values(this.reconnecting)) state.busy = false;
@@ -157,6 +165,15 @@ export default class Spaces extends View {
       for (;;) {
         const c = await nextCommand();
         if (c === "auto-name-all") { this.startAutoNameAll(cx); continue; }
+        // move-<terminal>-to-<space id> (scripts and keys): what dragging its row onto that space does.
+        const mv = /^move-(.+)-to-(sp[0-9a-f]+)$/.exec(c);
+        if (mv) {
+          const p = panes().find((x) => x.terminal === mv[1]);
+          const from = p && spaces().find((x) => (x.tabs ?? []).some((tb) => tb.id === p.tab));
+          if (from && dropTarget(mv[1], from.id, mv[2], spaces())) this.moveTo({ address: mv[1], space: from.id, tab: p.tab, here: focused()?.terminal === mv[1] }, mv[2], cx);
+          else notify({ title: "Couldn't move it", body: "It can only go to another space on this computer.", level: "error" });
+          continue;
+        }
         // ⌘S (keys.json): the "new" dialog, for a new space. ⌘N: the same dialog, into the
         // space you're in (a new space when there is none), as its box's + does.
         if (c === "create") { this.openNew(null); continue; }
@@ -550,11 +567,11 @@ export default class Spaces extends View {
     return h_flex()
       .id(`space-agent-${a.address}`)
       // The same room on both sides, so the focused row's tint sits evenly around its text.
-      .pl(tree ? 22 : 8)
-      .pr(8)
-      .h(30)
+      .pl(tree ? 22 : 10)
+      .pr(10)
+      .h(28)
       .flex_none()
-      .gap(8)
+      .gap(7)
       .items_center()
       .text_size(ts(12.5))
       // The focused one: tinted in the highlight color, flat (or, with gradients on, fading into it).
@@ -567,16 +584,12 @@ export default class Spaces extends View {
       }))
       .when(!here, (el) => el.hover((s) => s.bg(t.hover)))
       .cursor_pointer()
-      .on_click(() => run("pane.focus", beside ? { terminal: a.address } : { pane: a.pane }))
-      // Dragged: picked up for grid view, whose arrange view opens to take the drop.
-      .on_mouse_down("left", (ev) => { this.grabbed = { address: a.address, from: ev.position }; })
-      .on_mouse_move((ev) => {
-        const g = this.grabbed;
-        if (g?.address !== a.address || Math.hypot(ev.position.x - g.from.x, ev.position.y - g.from.y) <= 8) return;
-        this.grabbed = null;
-        const s = shared("black-sun.sbs");
-        setShared("black-sun.sbs", { ...(s && typeof s === "object" ? s : {}), on: true, arrange: s?.arrange || "drag", carry: a.address });
-      })
+      .on_click(() => { if (!this.moving) run("pane.focus", beside ? { terminal: a.address } : { pane: a.pane }); })
+      // Pressed: dragged (the sidebar follows the pointer, see render) onto another space's box it
+      // moves there; out of the sidebar it is picked up for grid view.
+      .on_mouse_down("left", (ev) => { this.grabbed = { address: a.address, space: a.space, tab: a.tab, here, from: ev.position, name: this.labels?.get(a.address) ?? "", pic: a.program }; })
+      // Being moved: faint where it was.
+      .when(this.moving?.address === a.address, (el) => el.opacity(0.35))
       .on_mouse_down("right", () => openOverlay({ mod: "sidebar-menu", kind: "popup", width: 230, height: 230,
         props: { kind: "agent", target: { terminal: a.address, tab: a.tab, pane: a.pane } } }))
       .child(div().w(10).flex_none().text_size(ts(11.5)).text_right().text_color(t.muted).child(index && index <= 9 ? String(index) : ""))
@@ -584,7 +597,7 @@ export default class Spaces extends View {
       // The name: a long one is cut short, so the time and the status at the right always show.
       // The name fades with age as its time does (times.js): full while it works, needs you or has
       // the keyboard; done and idle ones from the text color down to dim by a day.
-      .child(div().flex_shrink(1).min_w(0).truncate().text_color(this.nameColor(t, a, here, since, idle)).child(this.labels.get(a.address)))
+      .child(div().flex_shrink(1).min_w(0).truncate().tooltip(this.labels.get(a.address)).text_color(this.nameColor(t, a, here, since, idle)).child(this.labels.get(a.address)))
       .child(div().flex_1().min_w(0))
       .when(a.address.includes("/"), (el) => el.child(div().flex_none().text_size(ts(10)).text_color(t.dim).child(a.address.split("/")[0])))
       .when(beside, (el) => el.child(svg("mods/side-by-side/grid.svg").size(11).flex_none().text_color(t.accent)))
@@ -592,7 +605,7 @@ export default class Spaces extends View {
       // status character, when it has one (working, done, waiting for you); else how long it has
       // been resting. With status shown as the glow there is no character, so the time stays.
       .child(this.naming?.has(a.address)
-        ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.accent).spin(900)
+        ? div().w(18).flex_none().flex().items_center().justify_end().text_size(ts(16)).font_bold().text_color(t.ansi4 ?? t.done).frames(WORKING, 90)
         : !glowing(opts) && STATUS_MARK[a.status] ? agentStatus(t, a.status).justify_end()
         : div().flex_none().min_w(18).text_right().text_size(ts(10))
           // Newer times brighter: from near the names' color down to dim by a day (times.js).
@@ -620,8 +633,8 @@ export default class Spaces extends View {
   menu(w) {
     // A popup is as tall as its items; height is only the most.
     const g = this.git[where(w, panes())];
-    const tags = tagState(shared(TAGS)).tags.length;
-    openOverlay({ mod: "sidebar-menu", kind: "popup", width: 240, height: 500 + 31 * tags,
+    // Wide enough for the menu's row of palette colors (the space's tag).
+    openOverlay({ mod: "sidebar-menu", kind: "popup", width: 264, height: 560,
       props: { kind: "space", target: { id: w.id, git: g ? (g.linked ? "linked" : "main") : null } } });
   }
 
@@ -742,8 +755,15 @@ export default class Spaces extends View {
       const box = v_flex().id(`space-box-${r.w.id}`).flex_none().mb(10).bg(t.background)
         // Being dragged: faint where it was.
         .when(this.dragging && this.pressed === r.w.id, (el) => el.opacity(0.35))
-        // A space dragged over this box: it would go above or below, by the half the pointer is in.
+        // A row being moved over this box: this space takes it, when it can (move.js dropTarget);
+        // or a space dragged over it: it would go above or below, by the half the pointer is in.
+        .on_hover((hovered, cx) => { if (!hovered && this.moveOver === r.w.id) { this.moveOver = null; cx.notify(); } })
         .on_mouse_move((ev, cx) => {
+          if (this.moving) {
+            const over = dropTarget(this.moving.address, this.moving.space, r.w.id, spaces());
+            if (over !== this.moveOver) { this.moveOver = over; cx.notify(); }
+            return;
+          }
           if (!this.dragging) return;
           const source = spaces().find((s) => s.id === this.pressed);
           const after = half(ev.local_position.y, ev.bounds.height);
@@ -754,8 +774,10 @@ export default class Spaces extends View {
         })
         // As thick as a card's border when it is the one; else thin, with the same room around.
         // With no highlight (None) the selected space's box has the plain border too.
-        .when(mine && !!highlight(), (el) => el.border(2).border_color(highlight()))
-        .when(!(mine && highlight()), (el) => el.border(1).border_color(t.border).p(1))
+        // The space a moved row would go to: outlined and tinted in the accent.
+        .when(this.moveOver === r.w.id, (el) => el.border(2).border_color(t.accent).bg(t.accent + "1f"))
+        .when(this.moveOver !== r.w.id && mine && !!highlight(), (el) => el.border(2).border_color(highlight()))
+        .when(this.moveOver !== r.w.id && !(mine && highlight()), (el) => el.border(1).border_color(t.border).p(1))
         .child(this.row(r, t, list))
         .when(open && list.length > 0, (el) => el.child(v_flex().p(6).gap(5).children(list.map((a) => this.agentRow(a, r.tree, t)))));
       if (this.drop?.id !== r.w.id) return [box];
@@ -908,8 +930,8 @@ export default class Spaces extends View {
           // The name, then how many terminals and agents it has when more than one ("temp-1 2"): the
           // number is the size of the row numbers, and sits on the name's baseline.
           .child(h_flex().flex_shrink(0).gap(6).items_baseline()
-            // The selected space's name in the accent, when there is one (a row filled with its tag keeps its ink).
-            .child(div().flex_shrink(0).max_w(150).truncate().text_color(pen ?? (on && accent() ? accent() : t.foreground)).child(w.name))
+            // A tagged space's name is in its tag's color (a row filled with its tag keeps its ink).
+            .child(div().flex_shrink(0).max_w(150).truncate().text_color(pen ?? tag?.color ?? t.foreground).child(w.name))
             .when(list.length > 1, (el) => el.child(div().flex_none().text_size(ts(11.5)).text_color(pen ? pen + "b3" : t.dim).child(String(list.length)))))
           .child(g ? this.gitTail(g, tree, w.name, t, pen) : div().flex_1())
           // No buttons on the row: removing the space and adding to it are in its right-click menu.
@@ -956,6 +978,57 @@ export default class Spaces extends View {
     if (!drop || !dragging || !to) return;
     const index = landing(spaces().map((s) => s.id), pressed, to.id, to.after);
     if (index !== null) run("space.move", { id: pressed, index: index + 1 });
+  }
+
+  // A moved agent or terminal row, following the pointer: its icon and name.
+  moveGhost(t) {
+    const m = this.moving;
+    return h_flex().absolute().left(this.at.x + 12).top(this.at.y + 10).h(30).max_w(220).px(10).gap(8).items_center()
+      .border(1).border_color(t.accent).bg(t.raised).shadow_lg().text_size(ts(12.5)).text_color(t.foreground)
+      .when(!!agentIcon(m.pic, 14, t.foreground), (el) => el.child(agentIcon(m.pic, 14, t.foreground)))
+      .child(div().min_w(0).truncate().child(m.name || m.address));
+  }
+
+  // The press on a row is over: moved onto a lit box, it goes to that space.
+  endMove(drop, cx) {
+    const m = this.moving, to = this.moveOver;
+    this.grabbed = null;
+    this.moving = null;
+    this.moveOver = null;
+    if (!this.dragging) this.at = null;
+    if (drop && m && to) this.moveTo(m, to, cx);
+  }
+
+  // Moves a terminal to another space, still running, as a new tab there (move.js): its pane is
+  // parked, then its labels name the other space and a new tab, which Herdr makes. Alone in its tab,
+  // the new tab keeps the old one's name and remembered names. Focused, it stays focused (Herdr then
+  // shows that space). A failure says why, and a parked terminal goes back to its old space.
+  moveTo(m, toId, cx) {
+    const { address, tab: oldTab, space: fromId } = m;
+    const name = spaces().flatMap((s) => s.tabs ?? []).find((x) => x.id === oldTab)?.name ?? "";
+    const alone = panes().filter((p) => p.tab === oldTab).length === 1;
+    const newTab = newTabId();
+    const labels = async () => { const r = await hc(["get", address, "--json"]); return r.code === 0 ? JSON.parse(r.stdout).labels ?? {} : null; };
+    cx.spawn(async (cx) => {
+      try {
+        run("terminal.park", { terminal: address });
+        let off = false;
+        for (let i = 0; i < 40 && !off; i++) { off = parked(await labels()); if (!off) await cx.sleep(150); }
+        if (!off) throw new Error("It didn't let go of its tab.");
+        const r = await hc(labelArgs(address, toId, newTab));
+        if (r.code !== 0) throw new Error(r.stderr.trim() || "hc label failed.");
+        const { rename, given } = carryOver({ oldTab, newTab, name, alone, given: this.namesGiven() });
+        if (given !== this.given) { this.given = given; this.saveNames(); }
+        let there = false;
+        for (let i = 0; i < 40 && !there; i++) { there = spaces().some((s) => (s.tabs ?? []).some((x) => x.id === newTab)); if (!there) await cx.sleep(150); }
+        if (rename && there) run("tab.rename", { id: newTab, name: rename });
+        if (m.here && there) run("pane.focus", { terminal: address });
+      } catch (e) {
+        notify({ title: "Couldn't move it", body: String(e?.message ?? e), level: "error" });
+        try { if (parked(await labels())) await hc(labelArgs(address, fromId, newTabId())); } catch {}
+      }
+      cx.notify();
+    });
   }
 
   compact({ w, i }, t) {
@@ -1039,17 +1112,42 @@ export default class Spaces extends View {
       // on its card follows the pointer. With a zoomed window the pointer isn't reported in the
       // units .left() takes, so it is placed by how far across the view it is.
       .on_mouse_move((ev, cx) => {
+        const place = () => {
+          const at = ev.local_position, b = ev.bounds, size = this.size;
+          this.at = size && b?.width > 0 && b?.height > 0
+            ? { x: at.x / b.width * size.width, y: at.y / b.height * size.height } : { x: at.x, y: at.y };
+        };
+        // A pressed agent row becomes a moved one once the pointer has gone far enough.
+        const g = this.grabbed;
+        if (g && !this.moving && Math.hypot(ev.position.x - g.from.x, ev.position.y - g.from.y) > DRAG) { this.moving = g; this.grabbed = null; }
+        if (this.moving) { place(); cx.notify(); return; }
         if (this.pressed === null || !this.from) return;
         if (!this.dragging && Math.hypot(ev.position.x - this.from.x, ev.position.y - this.from.y) <= DRAG) return;
         this.dragging = true;
-        const at = ev.local_position, b = ev.bounds, size = this.size;
-        this.at = size && b?.width > 0 && b?.height > 0
-          ? { x: at.x / b.width * size.width, y: at.y / b.height * size.height } : { x: at.x, y: at.y };
+        place();
         cx.notify();
       })
-      // Let go anywhere in the sidebar: dropped where the slot shows. Gone from it: not dragged any more.
-      .on_mouse_up("left", (_e, cx) => { this.endDrag(true); cx.notify(); })
-      .on_hover((hovered, cx) => { if (!hovered && this.pressed !== null) { this.endDrag(false); cx.notify(); } })
+      // Let go anywhere in the sidebar: dropped where the slot shows (a space), or into the space
+      // whose box is lit (a moved row). Gone from it: a space is not dragged any more, and a moved
+      // row is picked up for grid view, whose arrange view opens to take the drop.
+      .on_mouse_up("left", (_e, cx) => { this.endDrag(true); this.endMove(true, cx); cx.notify(); })
+      .on_hover((hovered, cx) => {
+        if (hovered) return;
+        if (this.pressed !== null) { this.endDrag(false); cx.notify(); }
+        const m = this.moving ?? this.grabbed;
+        if (m) {
+          this.endMove(false, cx);
+          const s = shared("black-sun.sbs");
+          setShared("black-sun.sbs", { ...(s && typeof s === "object" ? s : {}), on: true, arrange: s?.arrange || "drag", carry: m.address });
+          cx.notify();
+        }
+      })
+      // On the rail, first: the way back to the full sidebar.
+      .when(collapsed, el => el.child(h_flex().h(30).flex_none().items_center().justify_center()
+        .child(div().id("sidebar-unfold").size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).cursor_pointer()
+          .hover(s => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Show the sidebar")
+          .on_click(unfoldSidebar).child(svg("mods/black-sun-brand/sidebar.svg").size(15)))))
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(ts(11.5)).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child(inStack() ? viewSwitch(t, "spaces", false) : "Spaces"))
@@ -1090,6 +1188,7 @@ export default class Spaces extends View {
         })
         .children(this.grouped(t, collapsed)))
       // Last, so it is drawn over the list.
-      .when(this.dragging && !!this.at && !collapsed, (el) => el.child(this.ghost(t)));
+      .when(this.dragging && !!this.at && !collapsed, (el) => el.child(this.ghost(t)))
+      .when(!!this.moving && !!this.at && !collapsed, (el) => el.child(this.moveGhost(t)));
   }
 }

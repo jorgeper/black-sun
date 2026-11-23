@@ -2,8 +2,9 @@
 //   1. what to start: 1 the terminal, 2 and on the installed agents;
 //   2. where: the folders used most recently (five at most: those picked here before, then where
 //      the open terminals are), and "Choose another folder…", which opens Finder's folder picker.
-//   3. for a new space, its name: type one, or press Enter for the one offered, "temp-<n>" with
-//      the first number no open space has.
+//   3. its name, for a new space or an agent added to a space: type one, or press Enter for the
+//      one offered, "temp-<n>" with the first number no open space (no tab of that space) has.
+//      A plain terminal added to a space starts at once, under its program's name.
 // Esc closes it; ← or Backspace goes back from the second step.
 // props().space: the space to add it to (the + on a space's row in the sidebar); without one it
 // starts a new space with the choice in it (⌘N, and the + in the Spaces header).
@@ -61,12 +62,15 @@ export default class BlackSunNew extends View {
     this.at = 0;
   }
 
-  // The folder is picked: a tab starts at once; a new space is named first (the third step).
+  // The folder is picked: a plain terminal in a space starts at once; a new space, or an agent
+  // added to one, is named first (the third step).
   start(choice, folder) {
-    if (this.space || !choice) { this.finish(choice, folder, null); return; }
+    if (!choice || (this.space && choice.terminal)) { this.finish(choice, folder, null); return; }
     this.choice = choice;
     this.folder = folder;
-    this.offered = tempName(spaces().map((s) => s.name));
+    // The space as it is now (its tabs may have changed since the dialog opened).
+    const here = this.space ? spaces().find((s) => s.id === this.space.id) ?? this.space : null;
+    this.offered = tempName(here ? (here.tabs ?? []).map((x) => x.name) : spaces().map((s) => s.name));
     this.input = InputState.new({ placeholder: this.offered, value: "" });
     // Kept in kebab-case as it is typed: a space becomes "-", capitals become small letters.
     this.input.on("change", (_e, cx) => {
@@ -110,16 +114,16 @@ export default class BlackSunNew extends View {
     });
   }
 
-  // The third step: the new space's name.
+  // The third step: the new space's name, or the agent's.
   renderName(t) {
     const where = this.folder ? pretty(this.folder) : null;
     return v_flex().id("bs-new").size_full().text_size(ts(13))
       .on_key_down((e, cx) => { if (e.key === "escape") { closeOverlay(props()?.overlay); cx.stop_propagation(); } })
       .child(v_flex().w_full().flex_none().p(8).bg(t.popover).border(1).border_color(t.border).rounded(10).shadow_lg().overflow_hidden()
         .child(div().flex_none().px(10).pt(6).pb(8).text_size(ts(12)).text_color(t.dim).truncate()
-          .child(`${this.choice.name}${where ? ` in ${where.name}` : ""}: name the space`))
+          .child(`${this.choice.name}${where ? ` in ${where.name}` : ""}: name ${this.space ? "it" : "the space"}`))
         .child(div().px(10).child(Input.new(this.input).h(34).px(10).rounded(8).border_1().border_color(t.accent).bg(t.background).text_size(ts(13)).text_color(t.foreground)))
-        .child(div().flex_none().px(10).pt(10).pb(4).text_size(ts(11)).text_color(t.dim).truncate().child(`Enter to create · leave it empty for ${this.offered}`)));
+        .child(div().flex_none().px(10).pt(10).pb(4).text_size(ts(11)).text_color(t.dim).truncate().child(`Enter to ${this.space ? "start" : "create"} · leave it empty for ${this.offered}`)));
   }
 
   render() {

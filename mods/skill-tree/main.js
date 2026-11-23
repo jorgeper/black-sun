@@ -44,6 +44,10 @@ function programIcon(p, size, color) {
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 const focusedAddress = () => focused()?.terminal ?? focused()?.agent ?? null;
 
+// On the rail, when the usage bars' block is open at its full height, that block (weekly-usage)
+// draws skills, MCP and the bars one under the other, and the tools row above it stays empty.
+const railStack = () => { const n = find(layout(), "usage"); return !!n && !n.hidden && (n.size?.px ?? 0) >= 84; };
+
 export default class SkillTree extends View {
   init(_props, cx) {
     this.info = props()?.info ?? null;   // info dialog: { skill, cwd } or { plugin }
@@ -110,13 +114,17 @@ export default class SkillTree extends View {
     const label = this.count == null ? "Skills" : `Skills · ${this.count}`;
     const open = () => openOverlay({ mod: "skill-tree", kind: "dialog", props: { agent: focusedAddress() }, width: 560, height: 640 });
     if (narrow()) {
+      if (railStack()) return div().size_full().bg(t.chrome);
       return div().id("skills-btn").size_full().bg(t.chrome).flex().items_center().justify_center()
         .cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .tooltip(label).on_click(open).child("◆");
     }
     // In the sidebar's tools row, beside MCP and usage: the word unless the sidebar is very narrow.
     // The words need more room when every text is the terminals' size (Black Sun TUI, textsize.js).
-    const roomy = (find(layout(), "sidebar")?.size?.px ?? Infinity) >= (settings()?.theme === "black-sun-tui" ? 330 : 250);
+    // There (at its usual width) the words fit while the usage bars are open: the row's third part is then icons, not percentages.
+    const wide = find(layout(), "sidebar")?.size?.px ?? Infinity;
+    const bars = find(layout(), "usage");
+    const roomy = settings()?.theme === "black-sun-tui" ? wide >= 330 || (wide >= 290 && !!bars && !bars.hidden) : wide >= 250;
     const short = this.count == null ? "–" : String(this.count);
     return div().size_full().bg(t.chrome).pl(6).pr(0).flex().items_center().child(
       h_flex().id("skills-btn").w_full().min_w(0).h(26).px(5).gap(5).items_center().rounded(6).cursor_pointer()

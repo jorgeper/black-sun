@@ -19,6 +19,14 @@ import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, agents, panes, spaces, shared, setShared } from "herdr";
 import { spaceItems, besideItems, besideWith } from "./model.js";
+import { KEY as TAGS, COLORS, normalize as tagState, tagOf, tagName, assign, assignSlot } from "./tags.js";
+
+// The selected palette's colors (black-sun-settings keeps them in shared "black-sun.palettes").
+function paletteColors() {
+  const p = shared("black-sun.palettes");
+  const colors = (p?.palettes ?? []).find((x) => x.id === p?.current)?.colors;
+  return Array.isArray(colors) && colors.length ? colors : COLORS;
+}
 
 // The agents Herdr's + menu last found on each machine (that mod keeps them in shared state).
 const KNOWN = "new-menu.agents";
@@ -127,8 +135,32 @@ export default class SidebarMenu extends View {
     }));
   }
 
+  // A space's tag, picked by color: a hollow square for none, then the palette's colors. The
+  // space's name in the sidebar takes the color; the one it has now is outlined.
+  tagRow(t, space) {
+    const state = tagState(shared(TAGS));
+    const mine = tagOf(state, space);
+    const colors = paletteColors();
+    const pick = (next) => { setShared(TAGS, next); closeOverlay(props()?.overlay); };
+    return v_flex()
+      .child(div().mx(7).my(4).h(1).bg(t.border))
+      .child(h_flex().px(8).py(7).gap(4).flex_wrap().items_center()
+        .child(div().id("tag-none").size(14).flex_none().rounded(4).cursor_pointer()
+          .border(1.5).border_color(mine ? t.dim + "88" : t.foreground)
+          .hover((s) => s.opacity(0.8)).tooltip("No tag: the name in the text color")
+          .on_click(() => pick(assign(tagState(shared(TAGS)), space, null))))
+        .children(colors.map((c, i) => {
+          const named = state.tags.find((x) => x.slot === i);
+          return div().id(`tag-c-${i}`).size(14).flex_none().rounded(4).bg(c).cursor_pointer()
+            .border(2).border_color(mine && mine.slot === i ? t.foreground : c)
+            .hover((s) => s.opacity(0.8))
+            .tooltip(named?.name.trim() ? tagName(named) : "Tag this space: its name in this color")
+            .on_click(() => pick(assignSlot(tagState(shared(TAGS)), space, i, colors).state));
+        })));
+  }
+
   choose(it) {
-    if (!it?.on || it.header) return;
+    if (!it?.on || it.header || it.tags) return;
     closeOverlay(props()?.overlay);
     it.go();
   }
@@ -136,7 +168,7 @@ export default class SidebarMenu extends View {
   render(cx) {
     const t = theme();
     const list = this.list();
-    const picks = list.map((it, i) => i).filter((i) => !list[i].header && list[i].on);
+    const picks = list.map((it, i) => i).filter((i) => !list[i].header && !list[i].tags && list[i].on);
     if (!picks.includes(this.at)) this.at = picks[0] ?? 0;
     const step = (d) => { const k = picks.indexOf(this.at); this.at = picks[(k + d + picks.length) % picks.length]; };
     return v_flex()
@@ -155,7 +187,9 @@ export default class SidebarMenu extends View {
         else return;
         cx.notify();
       })
-      .children(list.map((it, i) => it.header
+      .children(list.map((it, i) => it.tags
+        ? this.tagRow(t, it.tags)
+        : it.header
         ? div().px(9).pt(6).pb(4).text_size(ts(11)).text_color(t.dim).child(it.header)
         : v_flex()
           .when(!!it.gap, (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))

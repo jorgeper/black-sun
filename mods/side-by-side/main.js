@@ -54,12 +54,6 @@ function tagColor(space) {
   return (Array.isArray(tags?.tags) ? tags.tags : []).find((x) => x.id === id)?.color ?? null;
 }
 
-// black-sun's accent (black-sun-settings, "Accent color"); null for none.
-function accent() {
-  const c = shared("black-sun.settings")?.accent;
-  return /^#[0-9a-f]{6}$/i.test(c) ? c : null;
-}
-
 // black-sun's highlight color (black-sun-settings, "Highlight color"): what marks the focused one;
 // null when it is None (black-sun-settings): no highlight color, plain borders, the neutral tint.
 function highlight() {
@@ -78,16 +72,15 @@ function programIcon(p, size, color) {
 const STATUS_MARK = { working: "✻", done: "✓", blocked: "?", idle: "○" };
 // A working agent's character is animated, as a terminal program's is: braille dots going
 // around, a frame every 90 ms (natively: nothing is redrawn by the script for it). One waiting
-// for you pings like a sonar: a dot that swells into a ring and fades. One that is done is a
-// check mark that glints now and then.
+// for you is the same dots in the theme's red. One that is done is a check mark that glints now
+// and then.
 const WORKING = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const WAITING = ["·", "•", "●", "◉", "◎", "○", " ", " "];
 const FINISHED = [...Array(14).fill("✓"), "✦", "✧", "✦"];
 function statusMark(t, status) {
   const mark = STATUS_MARK[status];
   if (!mark || status === "idle") return null;
-  const el = div().w(16).flex_none().flex().justify_center().text_size(ts(15)).font_bold().text_color(t[status] ?? t.dim);
-  return status === "working" ? el.frames(WORKING, 90) : status === "blocked" ? el.frames(WAITING, 140) : status === "done" ? el.frames(FINISHED, 160) : el.child(mark);
+  const el = div().w(16).flex_none().flex().justify_center().text_size(ts(15)).font_bold().text_color(status === "blocked" ? (t.ansi1 ?? t.blocked) : (t[status] ?? t.dim));
+  return status === "working" ? el.frames(WORKING, 90) : status === "blocked" ? el.frames(WORKING, 90) : status === "done" ? el.frames(FINISHED, 160) : el.child(mark);
 }
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -214,22 +207,22 @@ export default class SideBySide extends View {
     if (now) this.was = now;
     this.sync();
     const s = state();
-    // ink: the text color while lit (the Grid button while the grid shows: black-sun's accent), else the text color.
-    const button = (id, icon, text, lit, tip, go, ink = null) => h_flex().id(id).h(26).px(8).gap(6).flex_none().items_center()
-      .text_size(ts(12)).bg(lit ? t.selected : t.chrome).text_color(lit ? (ink ?? t.foreground) : t.muted)
-      .hover((st) => st.bg(t.hover).text_color(lit && ink ? ink : t.foreground)).cursor_pointer().tooltip(tip)
+    // Lit (Grid while the grid shows, Arrange while arranging): the box of a selected tab, the
+    // highlight color behind it. Every selected box in black-sun is this size: 28 high, 10 at the sides.
+    const hl = highlight();
+    const button = (id, icon, text, lit, tip, go) => h_flex().id(id).h(28).px(10).gap(7).flex_none().items_center()
+      .text_size(ts(12)).bg(lit ? (hl ? hl + "38" : t.selected) : t.chrome).text_color(lit ? t.foreground : t.muted)
+      .when(!lit, (el) => el.hover((st) => st.bg(t.hover).text_color(t.foreground))).cursor_pointer().tooltip(tip)
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { go(); cx.notify(); })
       .child(svg(icon).size(14).flex_none())
       .child(text);
-    return h_flex().size_full().pr(10).gap(3).items_center().justify_end().overflow_hidden().bg(t.chrome)
+    return h_flex().size_full().pr(10).pt(9).gap(3).items_center().justify_end().overflow_hidden().bg(t.chrome)
       .when(s.on, (el) => el
         .child(button("sbs-arrange-button", ARRANGE, s.arrange ? "Done" : "Arrange", !!s.arrange,
           s.arrange ? "Done arranging" : "Arrange: drag the terminals into rows and columns", () => this.toggleArrange())))
-      // Grid view on: its text in black-sun's accent (black-sun-settings "Accent color"), as the selected
-      // space's name is; with no accent, the text color.
       .child(button("sbs-switch-button", GRID, "Grid", s.on,
-        s.on ? "Leave grid view: back to the space's tabs" : "Grid view: terminals from any spaces next to each other", () => this.toggle(), accent()));
+        s.on ? "Leave grid view: back to the space's tabs" : "Grid view: terminals from any spaces next to each other", () => this.toggle()));
   }
 
   // A terminal of the grid as a tab in the top bar, drawn as black-sun's tab bar draws a tab: the
@@ -242,7 +235,7 @@ export default class SideBySide extends View {
     const pic = programIcon(e.program, 14, t.muted);
     const back = behind(e, on, hl ?? t.muted, tag);
     const mark = back.glowing ? null : statusMark(t, e.status);
-    return h_flex().id(`sbs-tab-${terminal}`).relative().overflow_hidden().h(29).px(10).gap(7).items_center().flex_none().text_size(ts(12.8))
+    return h_flex().id(`sbs-tab-${terminal}`).relative().overflow_hidden().h(28).px(10).gap(7).items_center().flex_none().text_size(ts(12.8))
       .border(1).border_color(t.chrome).bg(on && !back.faded ? (hl ? hl + "38" : t.selected) : t.chrome).text_color(on ? t.foreground : t.muted)
       .children(back.els)
       .when(!on, (el) => el.hover((st) => st.bg(t.hover)))
@@ -280,7 +273,7 @@ export default class SideBySide extends View {
     const left = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / (settings().zoom || 1) - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
-    return h_flex().size_full().min_w(0).pl(left).pr(4).gap(3).items_center().bg(t.chrome)
+    return h_flex().size_full().min_w(0).pl(left).pr(4).pt(9).gap(3).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressedAt = null; })
       .when(tabs && count > 0, (el) => el.child(h_flex().id("sbs-tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
         .children(list.map((e) => this.renderTab(t, e)))))

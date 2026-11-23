@@ -137,8 +137,7 @@ export default class BlackSunSettings extends View {
     if (JSON.stringify(next) !== JSON.stringify(tags)) setShared(TAGS, next);
     const s = this.s;
     const highlight = s.highlightSlot == null ? null : colors[s.highlightSlot % colors.length];
-    const accent = s.accentSlot == null ? null : colors[s.accentSlot % colors.length];
-    if (highlight !== s.highlight || accent !== s.accent) this.set({ highlight, accent });
+    if (highlight !== s.highlight) this.set({ highlight });
   }
 
   putPalettes(next) {
@@ -271,18 +270,6 @@ export default class BlackSunSettings extends View {
           .border(2).border_color(i === s.highlightSlot ? t.foreground : c)
           .hover((st) => st.opacity(0.8))
           .on_click((_e, cx) => { this.set({ highlight: c, highlightSlot: i }); cx.notify(); })))),
-      // The accent: "None" (the text color) or one of the palette's.
-      row("sp", "Accent color", "The selected space's name in the sidebar",
-        h_flex().flex_none().gap(4).items_center()
-          .child(div().id("sp-hl").h(16).px(5).flex_none().flex().items_center().rounded(5).text_size(ts(10.5)).cursor_pointer()
-            .border(1).border_color(s.accentSlot == null ? t.foreground : t.border).text_color(s.accentSlot == null ? t.foreground : t.dim)
-            .hover((st) => st.opacity(0.8))
-            .on_click((_e, cx) => { this.set({ accent: null, accentSlot: null }); cx.notify(); })
-            .child("None"))
-          .children(cur.colors.map((c, i) => div().id(`sp-${i}`).size(16).flex_none().rounded(5).bg(c).cursor_pointer()
-            .border(2).border_color(i === s.accentSlot ? t.foreground : c)
-            .hover((st) => st.opacity(0.8))
-            .on_click((_e, cx) => { this.set({ accent: c, accentSlot: i }); cx.notify(); })))),
       ...[["wash", "Gradients on spaces", "A space's row has its tag color coming in from the left, in place of the square"],
         ["fade", "Gradients on agents and terminals", "The focused one (sidebar row, grid view tab and card) starts in its space's tag color and fades into the highlight"],
         ["glow", "Show status as a glow on the right", "Yellow while an agent works, blue when it's done, red when it needs you, gray when idle, in place of the status character: on its sidebar row and its tabs"],
@@ -332,14 +319,14 @@ export default class BlackSunSettings extends View {
           .child("✕"));
     };
     return [
-      row("tag-style", "Show a space's tag as", "A colored square before its name, or the whole row in the tag's color",
+      row("tag-style", "Show a space's tag as", "Its name is in the tag's color; with it a colored square before the name, or the whole row in the color",
         choiceOf("tag-style-c", [["square", "Square"], ["row", "Row"]], tags.style, (v) => put(setStyle(tagState(shared(TAGS)), v)))),
       ...(tags.tags.length ? [row("tag-default", "New spaces start with", null,
         choiceOf("tag-default-c", [["", "No tag"], ...tags.tags.map((x) => [x.id, [...tagName(x)].slice(0, 14).join("")])], tags.default ?? "",
           (v) => put(setDefault(tagState(shared(TAGS)), v || null))))] : []),
       ...tags.tags.map(tagRow),
       row("tag-add", tags.tags.length ? `${tags.tags.length} tag${tags.tags.length === 1 ? "" : "s"}` : "No tags yet",
-        "Give a space its tag from its right-click menu",
+        "Pick a space's color in its right-click menu; a name here shows when you hover that color",
         link("tag-add-l", "Add tag", (_e, cx) => {
           const { state, id } = addTag(tagState(shared(TAGS)), "", colors);
           put(state);

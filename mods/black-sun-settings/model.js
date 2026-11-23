@@ -26,9 +26,7 @@ export const USAGE_MINUTES = [1, 5, 15, 30];
 // windowSize: how big the settings window opens ([width, height]; spaces-tree reads it), one of
 // WINDOW_SIZES.
 export const WINDOW_SIZES = [[520, 640], [640, 760], [760, 860], [900, 960], [1040, 1040]];
-// accent: the selected space's name in the sidebar (spaces-tree), one of the selected palette's
-// colors as the highlight is (accentSlot its place there); both null: no accent, the text color.
-export const DEFAULTS = { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, accent: null, accentSlot: null, windowSize: WINDOW_SIZES[1] };
+export const DEFAULTS = { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, windowSize: WINDOW_SIZES[1] };
 export const ROW_RANGE = [3, 8];
 export const TAB_RANGE = [2, 4];
 
@@ -58,7 +56,6 @@ export function normalize(raw) {
     pulse: bool(r.pulse, DEFAULTS.pulse),
     gridTitles: r.gridTitles === "cards" ? "cards" : "tabs",
     tagSquares: bool(r.tagSquares, DEFAULTS.tagSquares),
-    ...accentOf(r),
     windowSize: WINDOW_SIZES.find((x) => x[0] === r.windowSize?.[0] && x[1] === r.windowSize?.[1]) ?? DEFAULTS.windowSize,
   };
 }
@@ -164,8 +161,3 @@ export function applyYolo(text, on) {
   return text != null && JSON.stringify(parsePrograms(text)) === JSON.stringify(JSON.parse(out)) ? null : out;
 }
 
-// The accent as saved, both parts or neither.
-function accentOf(r) {
-  const ok = /^#[0-9a-f]{6}$/i.test(r.accent) && Number.isInteger(r.accentSlot) && r.accentSlot >= 0 && r.accentSlot < 64;
-  return ok ? { accent: r.accent.toLowerCase(), accentSlot: r.accentSlot } : { accent: null, accentSlot: null };
-}

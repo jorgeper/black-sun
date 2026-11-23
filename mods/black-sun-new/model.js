@@ -31,17 +31,18 @@ export const moved = (at, step, count) => (count > 0 ? (at + step + count) % cou
 
 // The command a choice runs, as [name, args]. space: the space to add it to (an id), or null for
 // a new space that starts with it. folder: where it starts, or null for Herdr's own choice.
-// name: the new space's name, or null for Herdr's own.
+// name: the new space's name, or null for Herdr's own; for an agent added to a space, its tab's
+// name, or null for NEW (which lasts until the agent says what it is doing).
 export function command(choice, space, folder = null, name = null) {
   if (!choice) return null;
   const at = folder ? { folder } : {};
-  if (space) return ["tab.new", choice.terminal ? { space, ...at } : { name: NEW, space, argv: choice.run, ...at }];
+  if (space) return ["tab.new", choice.terminal ? { space, ...at } : { name: name || NEW, space, argv: choice.run, ...at }];
   const named = name ? { name } : {};
   return ["space.new", choice.terminal ? { ...named, ...at } : { ...named, tab: NEW, argv: choice.run, ...at }];
 }
 
-// The name offered for a new space: "temp-<n>", n the smallest from 1 that no open space has
-// (whatever the letters' case).
+// The name offered for a new space, or for an agent added to one: "temp-<n>", n the smallest
+// from 1 that no open space (no tab of that space) has, whatever the letters' case.
 export function tempName(names) {
   const taken = new Set((Array.isArray(names) ? names : []).map((x) => String(x ?? "").trim().toLowerCase()));
   for (let n = 1; ; n++) if (!taken.has(`temp-${n}`)) return `temp-${n}`;
