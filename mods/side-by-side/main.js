@@ -27,10 +27,11 @@
 // Terminals are added from the sidebar too: an agent's or a space's right-click menu
 // (sidebar-menu), or by dragging an agent row (spaces-tree).
 import { View, div, svg, image } from "gpui-kit";
+import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
 import { props, shared, setShared, run, exec, theme, layout, panes, spaces, focused, window, settings, openOverlay, closeOverlay, nextCommand } from "herdr";
 import { layers, glowing } from "./fade.js";
-import { KEY, normalize, has, add, remove, setOn, inRow, nodeId, flat, place, find, prune, signature, arrange, depth, NEST, weights, geometry, hit, zones, landing, gapAt, resize, terminals, entries } from "./model.js";
+import { KEY, normalize, has, add, remove, setOn, inRow, nodeId, flat, place, find, prune, signature, arrange, depth, NEST, weights, geometry, hit, zones, landing, gapAt, resize, terminals, entries, leavesFor } from "./model.js";
 
 // Icons: the grid view itself, arranging it, and everything side by side in one row.
 const GRID = "mods/side-by-side/grid.svg";
@@ -53,9 +54,17 @@ function tagColor(space) {
   return (Array.isArray(tags?.tags) ? tags.tags : []).find((x) => x.id === id)?.color ?? null;
 }
 
-// black-sun's highlight color (black-sun-settings, "Highlight color"): what marks the focused one.
+// black-sun's accent (black-sun-settings, "Accent color"); null for none.
+function accent() {
+  const c = shared("black-sun.settings")?.accent;
+  return /^#[0-9a-f]{6}$/i.test(c) ? c : null;
+}
+
+// black-sun's highlight color (black-sun-settings, "Highlight color"): what marks the focused one;
+// null when it is None (black-sun-settings): no highlight color, plain borders, the neutral tint.
 function highlight() {
   const c = shared("black-sun.settings")?.highlight;
+  if (c === null) return null;
   return /^#[0-9a-f]{6}$/i.test(c) ? c : "#8b7cf6";
 }
 
@@ -77,7 +86,7 @@ const FINISHED = [...Array(14).fill("✓"), "✦", "✧", "✦"];
 function statusMark(t, status) {
   const mark = STATUS_MARK[status];
   if (!mark || status === "idle") return null;
-  const el = div().w(16).flex_none().flex().justify_center().text_size(15).font_bold().text_color(t[status] ?? t.dim);
+  const el = div().w(16).flex_none().flex().justify_center().text_size(ts(15)).font_bold().text_color(t[status] ?? t.dim);
   return status === "working" ? el.frames(WORKING, 90) : status === "blocked" ? el.frames(WAITING, 140) : status === "done" ? el.frames(FINISHED, 160) : el.child(mark);
 }
 
@@ -138,7 +147,8 @@ export default class SideBySide extends View {
     // The card with the keyboard has its border in the highlight color, so this is looked at
     // again whenever the keyboard moves. The shown tab's focused pane has it too (the layout's own
     // pane look, kept in step with the color).
-    return arrange(layout(), state(), live, highlight(), focused()?.terminal ?? null, !asTabs());
+    // No highlight (None): the focused card and pane keep the plain border.
+    return arrange(layout(), state(), live, highlight() ?? "border", focused()?.terminal ?? null, !asTabs());
   }
 
   // Brings the layout in step with the state. The same change isn't sent twice within a moment.
@@ -198,22 +208,28 @@ export default class SideBySide extends View {
   }
 
   renderSwitch(t) {
+    // The keyboard went to a terminal outside the grid: the grid closes so it shows (model.js leavesFor).
+    const now = focused()?.terminal ?? null;
+    if (leavesFor(state(), this.was ?? null, now)) setShared(KEY, setOn(state(), false));
+    if (now) this.was = now;
     this.sync();
     const s = state();
-    const count = entries(s, all()).length;
-    const button = (id, icon, text, lit, tip, go) => h_flex().id(id).h(26).px(8).gap(6).flex_none().items_center()
-      .text_size(12).bg(lit ? t.selected : t.chrome).text_color(lit ? t.foreground : t.muted)
-      .hover((st) => st.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(tip)
+    // ink: the text color while lit (the Grid button while the grid shows: black-sun's accent), else the text color.
+    const button = (id, icon, text, lit, tip, go, ink = null) => h_flex().id(id).h(26).px(8).gap(6).flex_none().items_center()
+      .text_size(ts(12)).bg(lit ? t.selected : t.chrome).text_color(lit ? (ink ?? t.foreground) : t.muted)
+      .hover((st) => st.bg(t.hover).text_color(lit && ink ? ink : t.foreground)).cursor_pointer().tooltip(tip)
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { go(); cx.notify(); })
       .child(svg(icon).size(14).flex_none())
       .child(text);
-    return h_flex().size_full().pr(10).gap(3).items_center().justify_end().overflow_hidden().bg(t.chrome).border_b(1).border_color(t.border)
+    return h_flex().size_full().pr(10).gap(3).items_center().justify_end().overflow_hidden().bg(t.chrome)
       .when(s.on, (el) => el
         .child(button("sbs-arrange-button", ARRANGE, s.arrange ? "Done" : "Arrange", !!s.arrange,
           s.arrange ? "Done arranging" : "Arrange: drag the terminals into rows and columns", () => this.toggleArrange())))
-      .child(button("sbs-switch-button", GRID, count > 0 ? `Grid ${count}` : "Grid", s.on,
-        s.on ? "Leave grid view: back to the space's tabs" : "Grid view: terminals from any spaces next to each other", () => this.toggle()));
+      // Grid view on: its text in black-sun's accent (black-sun-settings "Accent color"), as the selected
+      // space's name is; with no accent, the text color.
+      .child(button("sbs-switch-button", GRID, "Grid", s.on,
+        s.on ? "Leave grid view: back to the space's tabs" : "Grid view: terminals from any spaces next to each other", () => this.toggle(), accent()));
   }
 
   // A terminal of the grid as a tab in the top bar, drawn as black-sun's tab bar draws a tab: the
@@ -224,10 +240,10 @@ export default class SideBySide extends View {
     const hl = highlight();
     const tag = tagColor(e.space);
     const pic = programIcon(e.program, 14, t.muted);
-    const back = behind(e, on, hl, tag);
+    const back = behind(e, on, hl ?? t.muted, tag);
     const mark = back.glowing ? null : statusMark(t, e.status);
-    return h_flex().id(`sbs-tab-${terminal}`).relative().overflow_hidden().h(29).px(10).gap(7).items_center().flex_none().text_size(12.8)
-      .border(1).border_color(on ? hl + "aa" : t.chrome).bg(on && !back.faded ? hl + "38" : t.chrome).text_color(on ? t.foreground : t.muted)
+    return h_flex().id(`sbs-tab-${terminal}`).relative().overflow_hidden().h(29).px(10).gap(7).items_center().flex_none().text_size(ts(12.8))
+      .border(1).border_color(t.chrome).bg(on && !back.faded ? (hl ? hl + "38" : t.selected) : t.chrome).text_color(on ? t.foreground : t.muted)
       .children(back.els)
       .when(!on, (el) => el.hover((st) => st.bg(t.hover)))
       .tooltip(e.spaceName ? `${e.name} · ${e.spaceName}` : e.name)
@@ -264,11 +280,11 @@ export default class SideBySide extends View {
     const left = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / (settings().zoom || 1) - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
-    return h_flex().size_full().min_w(0).pl(left).pr(4).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+    return h_flex().size_full().min_w(0).pl(left).pr(4).gap(3).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressedAt = null; })
       .when(tabs && count > 0, (el) => el.child(h_flex().id("sbs-tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
         .children(list.map((e) => this.renderTab(t, e)))))
-      .when(!tabs || !count, (el) => el.child(div().flex_1().min_w(0).px(4).truncate().text_size(12).text_color(t.dim).child(count ? `Grid view · ${count}` : "Grid view")));
+      .when(!tabs || !count, (el) => el.child(div().flex_1().min_w(0).px(4).truncate().text_size(ts(12)).text_color(t.dim).child("Grid view")));
   }
 
   renderHead(t) {
@@ -279,11 +295,11 @@ export default class SideBySide extends View {
     const hl = highlight();
     const tag = tagColor(e.space);
     const pic = programIcon(e.program, 14, t.dim);
-    const back = behind(e, on, hl, tag);
+    const back = behind(e, on, hl ?? t.muted, tag);
     const mark = back.glowing ? null : statusMark(t, e.status);
-    return h_flex().id(`sbs-head-${terminal}`).relative().size_full().px(10).gap(8).items_center().text_size(12.5)
+    return h_flex().id(`sbs-head-${terminal}`).relative().size_full().px(10).gap(8).items_center().text_size(ts(12.5))
       // The focused card: its header tinted in the highlight color (or fading into it), over a line of it.
-      .bg(on && !back.faded ? hl + "38" : t.background).border_b(on ? 2 : 1).border_color(on ? hl : t.border)
+      .bg(on && !back.faded ? (hl ? hl + "38" : t.selected) : t.background).border_b(on && hl ? 2 : 1).border_color(on && hl ? hl : t.border)
       .children(back.els)
       .on_click(() => run("pane.focus", { terminal }))
       // Dragged: picked up, to drop in the arrange view.
@@ -297,7 +313,7 @@ export default class SideBySide extends View {
       .when(squares(), (el) => el.child(div().size(9).flex_none().rounded(3).when(!!tag, (x) => x.bg(tag)).when(!tag, (x) => x.border(1).border_color(t.dim + "88"))))
       .when(!!pic, (el) => el.child(pic))
       .child(div().flex_shrink(0).max_w(220).truncate().text_color(on ? t.foreground : t.muted).child(e.name))
-      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(e.spaceName))
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(11.5)).text_color(t.dim).child(e.spaceName))
       .when(!!mark, (el) => el.child(mark))
       .child(div().id(`sbs-head-x-${terminal}`).flex_none().p(3).text_color(t.dim)
         .hover((st) => st.bg(t.hover).text_color(t.foreground)).cursor_pointer()
@@ -309,8 +325,8 @@ export default class SideBySide extends View {
   renderEmpty(t) {
     return v_flex().size_full().items_center().justify_center().gap(8).border(1).border_color(t.border).bg(t.background)
       .child(svg(GRID).size(22).text_color(t.dim))
-      .child(div().text_size(13).text_color(t.muted).child("Nothing in the grid view yet"))
-      .child(div().text_size(12).text_color(t.dim).child("Right-click an agent or a space in the sidebar, drag an agent here, or use + in the bar above."));
+      .child(div().text_size(ts(13)).text_color(t.muted).child("Nothing in the grid view yet"))
+      .child(div().text_size(ts(12)).text_color(t.dim).child("Right-click an agent or a space in the sidebar, drag an agent here, or use + in the bar above."));
   }
 
   // The arrange view. One element takes every press, move and release and works out from the
@@ -414,17 +430,17 @@ export default class SideBySide extends View {
         .child(h_flex().max_w(Math.max(0, x.w - 20)).gap(7).items_center()
           .child(div().size(9).flex_none().rounded(3).when(!!tag, (el) => el.bg(tag)).when(!tag, (el) => el.border(1).border_color(t.dim + "88")))
           .when(!!pic, (el) => el.child(pic))
-          .child(div().min_w(0).truncate().text_size(13.5).font_medium().text_color(t.foreground).child(e.name))
+          .child(div().min_w(0).truncate().text_size(ts(13.5)).font_medium().text_color(t.foreground).child(e.name))
           .when(!!mark, (el) => el.child(mark)))
-        .child(div().max_w(Math.max(0, x.w - 20)).truncate().text_size(11.5).text_color(t.dim).child(e.spaceName));
+        .child(div().max_w(Math.max(0, x.w - 20)).truncate().text_size(ts(11.5)).text_color(t.dim).child(e.spaceName));
     };
     const ghost = () => {
       const pic = programIcon(carried.program, 14, t.muted);
       return h_flex().absolute().left(p.x + 12).top(p.y + 10).h(34).px(11).gap(7).items_center()
-        .border(1).border_color(t.accent).bg(t.raised).shadow_lg().text_size(12.8).text_color(t.foreground)
+        .border(1).border_color(t.accent).bg(t.raised).shadow_lg().text_size(ts(12.8)).text_color(t.foreground)
         .when(!!pic, (el) => el.child(pic))
         .child(div().max_w(200).truncate().child(carried.name))
-        .child(div().max_w(110).truncate().text_size(11.5).text_color(t.dim).child(carried.spaceName));
+        .child(div().max_w(110).truncate().text_size(ts(11.5)).text_color(t.dim).child(carried.spaceName));
     };
     const word = { left: "left of", right: "right of", top: "above", bottom: "below" };
     const what = !drop ? null
@@ -441,20 +457,20 @@ export default class SideBySide extends View {
         .on_size_change((sz, cx) => { const next = sz.width / 100; if (next > 0 && Math.abs(next - (this.k ?? 0)) > 0.001) { this.k = next; cx.notify(); } }))
       .child(h_flex().absolute().left(BOX.pad).right(BOX.pad).top(0).h(BOX.top).gap(10).items_center()
         .child(svg(GRID).size(15).text_color(t.muted))
-        .child(div().text_size(13).font_medium().text_color(t.foreground).child("Arrange"))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(hint))
-        .when(!!s.carry, (el) => el.child(div().id("sbs-arrange-cancel").h(26).px(10).flex().items_center().text_size(12).text_color(t.muted)
+        .child(div().text_size(ts(13)).font_medium().text_color(t.foreground).child("Arrange"))
+        .child(div().flex_1().min_w(0).truncate().text_size(ts(12)).text_color(t.dim).child(hint))
+        .when(!!s.carry, (el) => el.child(div().id("sbs-arrange-cancel").h(26).px(10).flex().items_center().text_size(ts(12)).text_color(t.muted)
           .hover((st) => st.bg(t.hover).text_color(t.foreground)).cursor_pointer()
           .on_mouse_down("left", stop).on_mouse_up("left", stop)
           .on_click((_e, cx) => { this.letGo(); cx.notify(); }).child("Cancel")))
-        .child(div().id("sbs-arrange-done").h(26).px(12).flex().items_center().text_size(12).font_medium()
+        .child(div().id("sbs-arrange-done").h(26).px(12).flex().items_center().text_size(ts(12)).font_medium()
           .bg(t.solid).text_color(t.solid_foreground).hover((st) => st.opacity(0.88)).cursor_pointer()
           .on_mouse_down("left", stop).on_mouse_up("left", stop)
           .on_click((_e, cx) => { const st = state(); setShared(KEY, { ...st, arrange: false, carry: null }); cx.notify(); })
           .child("Done")))
       .children(geo.tiles.map(tile))
       .when(!geo.tiles.length, (el) => el.child(v_flex().absolute().left(BOX.pad).right(BOX.pad).top(BOX.top).bottom(BOX.pad).items_center().justify_center()
-        .border(1).border_color(t.border).text_size(12.5).text_color(t.dim)
+        .border(1).border_color(t.border).text_size(ts(12.5)).text_color(t.dim)
         .child(carried ? "Drop it here" : "Nothing to arrange yet: drag an agent in from the sidebar, or use + in the bar above.")))
       // The tile under the pointer: thin outlines of the parts of it that each pick a different drop.
       .children(choices.map((c) => div().absolute().left(c.zone.x).top(c.zone.y).w(c.zone.w).h(c.zone.h)
@@ -462,7 +478,7 @@ export default class SideBySide extends View {
       // The drop itself: the carried terminal, where and as big as it would be.
       .when(!!land, (el) => el.child(v_flex().absolute().left(land.x).top(land.y).w(land.w).h(land.h)
         .border(2).border_color(t.accent).bg(t.accent + "59").items_center().justify_center().overflow_hidden()
-        .child(div().max_w(Math.max(0, land.w - 16)).truncate().text_size(13).font_medium().text_color(t.foreground).child(carried.name))))
+        .child(div().max_w(Math.max(0, land.w - 16)).truncate().text_size(ts(13)).font_medium().text_color(t.foreground).child(carried.name))))
       .when(!!carried && !!p, (el) => el.child(ghost()));
   }
 
@@ -470,9 +486,9 @@ export default class SideBySide extends View {
     const s = state();
     const list = all().filter((e) => !has(s, e.terminal));
     const close = () => closeOverlay(props()?.overlay);
-    return v_flex().id("sbs-picker").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+    return v_flex().id("sbs-picker").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(ts(12.8))
       .on_key_down((e) => { if (e.key === "escape") close(); })
-      .child(div().px(9).pt(6).pb(4).text_size(11).text_color(t.dim).child(list.length ? "Add to grid view" : "Everything is already in the grid view"))
+      .child(div().px(9).pt(6).pb(4).text_size(ts(11)).text_color(t.dim).child(list.length ? "Add to grid view" : "Everything is already in the grid view"))
       .child(v_flex().id("sbs-picker-list").min_h(0).max_h(370).overflow_y_scrollbar()
         .children(list.map((e) => {
           const tag = tagColor(e.space);
@@ -483,7 +499,7 @@ export default class SideBySide extends View {
             .child(div().size(9).flex_none().rounded(3).when(!!tag, (el) => el.bg(tag)).when(!tag, (el) => el.border(1).border_color(t.dim + "88")))
             .child(pic ?? div().w(14).flex_none())
             .child(div().flex_1().min_w(0).truncate().child(e.name))
-            .child(div().flex_none().max_w(110).truncate().text_size(11.5).text_color(t.dim).child(e.spaceName));
+            .child(div().flex_none().max_w(110).truncate().text_size(ts(11.5)).text_color(t.dim).child(e.spaceName));
         })));
   }
 

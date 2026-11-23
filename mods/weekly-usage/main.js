@@ -9,6 +9,7 @@
 // or compact: one line). While the bars are open, the head shows refresh and the view switch.
 
 import { View, div, svg } from "gpui-kit";
+import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, layout, shared, setShared, run, props } from "herdr";
 
@@ -177,11 +178,12 @@ export default class UsageBars extends View {
       .rounded(6)
       .hover((s) => s.bg(t.hover))
       .tooltip(tip)
-      .child(div().w(42).flex_none().text_size(12).text_color(t.muted).child(label))
+      // Wide enough for "Claude" in a monospace UI font (Black Sun TUI), on one line.
+      .child(div().w(52).flex_none().truncate().text_size(ts(12)).text_color(t.muted).child(label))
       .child(div().flex_1().h(6).rounded(3).bg(t.raised)
         .child(div().h_full().rounded(3).w(`${p}%`).bg(known ? this.color(t, p) : t.dim)))
-      .child(div().w(32).flex_none().text_right().text_size(11.5).text_color(b?.error ? t.dim : t.foreground).child(known ? `${p}%` : "–"))
-      .child(div().w(44).flex_none().text_right().text_size(11).text_color(t.dim).child(resets));
+      .child(div().w(32).flex_none().text_right().text_size(ts(11.5)).text_color(b?.error ? t.dim : t.foreground).child(known ? `${p}%` : "–"))
+      .child(div().w(44).flex_none().text_right().text_size(ts(11)).text_color(t.dim).child(resets));
   }
 
   // Compact: the three side by side, label and percent over a thin bar.
@@ -198,8 +200,8 @@ export default class UsageBars extends View {
       .hover((s) => s.bg(t.hover))
       .tooltip(tip)
       .child(h_flex().gap(4).items_center().justify_between()
-        .child(div().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(label))
-        .child(div().flex_none().text_size(11).text_color(b?.error ? t.dim : t.foreground).child(known ? `${p}%` : "–")))
+        .child(div().min_w(0).truncate().text_size(ts(11.5)).text_color(t.muted).child(label))
+        .child(div().flex_none().text_size(ts(11)).text_color(b?.error ? t.dim : t.foreground).child(known ? `${p}%` : "–")))
       .child(div().w_full().h(4).rounded(2).bg(t.raised)
         .child(div().h_full().rounded(2).w(`${p}%`).bg(known ? this.color(t, p) : t.dim)));
   }
@@ -227,13 +229,13 @@ export default class UsageBars extends View {
     const open = isOpen();
     const chevron = this.button(t, "usage-open", open ? "Hide the usage bars" : "Show the usage bars", () => toggleOpen(),
       svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13));
-    const base = h_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).items_center();
+    const base = h_flex().size_full().bg(t.chrome).items_center();
     if (narrow()) {
       return base.id("usage-head").justify_center().cursor_pointer().on_click(() => toggleOpen())
         .child(v_flex().gap(3).children(rows.map(([id, label]) => this.thin(t, id, label, bars[id]))));
     }
     return base.pl(4).pr(8).gap(2)
-      .when(!open, (el) => el.child(h_flex().id("usage-summary").flex_1().min_w(0).gap(7).items_center().text_size(11.5)
+      .when(!open, (el) => el.child(h_flex().id("usage-summary").flex_1().min_w(0).gap(7).items_center().text_size(ts(11.5))
         .tooltip(rows.map(([id, label]) => this.reading(label, bars[id]).tip.split("\n").slice(0, 2).join(", ")).join("\n"))
         .children(rows.map(([id, label]) => {
           const { p, known } = this.reading(label, bars[id]);

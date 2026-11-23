@@ -21,6 +21,8 @@
 // added (as a copy), renamed, removed, and their colors changed with a picker (hue, saturation,
 // brightness, or a hex code). One that comes with a theme says so in the list ("theme").
 import { View, div } from "gpui-kit";
+import { ts } from "./textsize.js";
+import { openSettings } from "./open-settings.js";
 import { v_flex, h_flex, Popover, InputState, Input, SliderState, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
 import { theme, layout, props, openOverlay, closeOverlay, shared, setShared, run, keys, settings, appHome, readTextFile, writeTextFile } from "herdr";
 import { THEMES, herdrName, fileText, strip, showing, withAppearance } from "./themes.js";
@@ -103,7 +105,7 @@ export default class BlackSunSettings extends View {
     // From before there were palettes: the highlight gets its place in the palette (the closest
     // color's), and so does every tag.
     const raw = shared(KEY);
-    if (!Number.isInteger(raw?.highlightSlot)) this.set({ highlightSlot: nearest(current(this.pal).colors, this.s.highlight) });
+    if (!Number.isInteger(raw?.highlightSlot) && typeof this.s.highlight === "string") this.set({ highlightSlot: nearest(current(this.pal).colors, this.s.highlight) });
     this.repaint();
     // Yolo: true, false, "some" (one of the two), null (programs.json unreadable), undefined (reading).
     cx.spawn(async (cx) => {
@@ -134,8 +136,9 @@ export default class BlackSunSettings extends View {
     const next = recolor(tags, colors);
     if (JSON.stringify(next) !== JSON.stringify(tags)) setShared(TAGS, next);
     const s = this.s;
-    const highlight = colors[s.highlightSlot % colors.length];
-    if (highlight !== s.highlight) this.set({ highlight });
+    const highlight = s.highlightSlot == null ? null : colors[s.highlightSlot % colors.length];
+    const accent = s.accentSlot == null ? null : colors[s.accentSlot % colors.length];
+    if (highlight !== s.highlight || accent !== s.accent) this.set({ highlight, accent });
   }
 
   putPalettes(next) {
@@ -182,16 +185,16 @@ export default class BlackSunSettings extends View {
     // The themes a palette comes with, by name, and the mark that says so.
     const ofThemes = (id) => themesOf(id).map((x) => THEMES.find((th) => th.id === x)?.name).filter(Boolean);
     const themeMark = (id, where = "list") => div().id(`pal-theme-${where}-${id}`).flex_none().px(5).h(15).flex().items_center().rounded(4)
-      .border(1).border_color(t.border).text_size(10).text_color(t.dim)
+      .border(1).border_color(t.border).text_size(ts(10)).text_color(t.dim)
       .tooltip(`Comes with the ${ofThemes(id).join(" and ")} theme${ofThemes(id).length > 1 ? "s" : ""}`).child("theme");
     const choose = (id) => { this.pick(null); this.putPalettes(select(this.pal, id)); this.paletteField(current(this.pal)); };
     const line = (p) => h_flex().id(`pal-${p.id}`).h(30).flex_none().px(14).gap(10).items_center().cursor_pointer()
       .when(p.id === cur.id, (el) => el.bg(t.selected))
       .when(p.id !== cur.id, (el) => el.hover((st) => st.bg(t.hover)))
       .on_click((_e, cx) => { if (p.id !== this.pal.current) choose(p.id); cx.notify(); })
-      .child(div().w(10).flex_none().text_size(9).text_color(t.accent).child(p.id === cur.id ? "●" : ""))
+      .child(div().w(10).flex_none().text_size(ts(9)).text_color(t.accent).child(p.id === cur.id ? "●" : ""))
       .child(h_flex().flex_1().min_w(0).gap(7).items_center()
-        .child(div().min_w(0).truncate().text_size(12.8).text_color(p.id === cur.id ? t.foreground : t.muted).child(paletteName(p)))
+        .child(div().min_w(0).truncate().text_size(ts(12.8)).text_color(p.id === cur.id ? t.foreground : t.muted).child(paletteName(p)))
         .when(ofThemes(p.id).length > 0, (el) => el.child(themeMark(p.id))))
       .child(strip(p));
     const shown = (i) => (i === this.slot && this.draft ? this.draft : cur.colors[i]);
@@ -202,11 +205,11 @@ export default class BlackSunSettings extends View {
           .child(SliderThumb.new(state).id(`${id}-thumb`).size(14).rounded(7).bg(t.foreground).ml(-7)))));
     const picker = () => {
       const hsv = { h: this.hue.value(), s: this.sat.value(), v: this.val.value() };
-      const named = (text, el) => h_flex().gap(8).items_center().child(div().w(66).flex_none().text_size(11.5).text_color(t.dim).child(text)).child(el.flex_1().min_w(0));
+      const named = (text, el) => h_flex().gap(8).items_center().child(div().w(66).flex_none().text_size(ts(11.5)).text_color(t.dim).child(text)).child(el.flex_1().min_w(0));
       return h_flex().gap(14).items_start()
         .child(v_flex().w(96).flex_none().gap(6)
           .child(div().h(52).rounded(8).bg(shown(this.slot)))
-          .child(Input.new(this.hex).h(26).px(7).rounded(6).border_1().border_color(t.input).bg(t.popover).text_size(12).text_color(t.foreground)))
+          .child(Input.new(this.hex).h(26).px(7).rounded(6).border_1().border_color(t.input).bg(t.popover).text_size(ts(12)).text_color(t.foreground)))
         .child(v_flex().flex_1().min_w(0).gap(6)
           .child(named("Hue", bar("pick-hue", this.hue, (f) => fromHsv({ h: f * 360, s: 100, v: 100 }))))
           .child(named("Saturation", bar("pick-sat", this.sat, (f) => fromHsv({ h: hsv.h, s: f * 100, v: Math.max(hsv.v, 35) }))))
@@ -215,14 +218,14 @@ export default class BlackSunSettings extends View {
     const editor = () => v_flex().id("pal-edit").mx(14).my(8).p(10).gap(10).rounded(8).border(1).border_color(t.border).bg(t.background)
       .child(h_flex().gap(12).items_center()
         .child(Input.new(this.paletteName.input).flex_1().min_w(0).h(28).px(8).rounded(7).border_1().border_color(t.input)
-          .bg(t.popover).text_size(12.5).text_color(t.foreground))
+          .bg(t.popover).text_size(ts(12.5)).text_color(t.foreground))
         .child(link("pal-copy", "Duplicate", (_e, cx) => {
           this.pick(null);
           this.putPalettes(duplicate(this.pal, this.pal.current).state);
           this.paletteField(current(this.pal));
           cx.notify();
         }))
-        .when(pal.palettes.length > 1, (el) => el.child(div().id("pal-rm").flex_none().text_size(12.5).text_color(t.dim).cursor_pointer()
+        .when(pal.palettes.length > 1, (el) => el.child(div().id("pal-rm").flex_none().text_size(ts(12.5)).text_color(t.dim).cursor_pointer()
           .hover((st) => st.text_color(t.blocked)).tooltip("Remove this palette; tags and the highlight take the colors of the one before it")
           .on_click((_e, cx) => {
             this.pick(null);
@@ -234,15 +237,15 @@ export default class BlackSunSettings extends View {
         .border(2).border_color(i === this.slot ? t.foreground : shown(i))
         .hover((st) => st.opacity(0.85))
         .on_click((_e, cx) => { this.pick(i === this.slot ? null : i); cx.notify(); }))))
-      .when(this.slot === null, (el) => el.child(div().text_size(11.5).text_color(t.dim).child("Click a color to change it. Tags and the highlight using it change with it.")))
+      .when(this.slot === null, (el) => el.child(div().text_size(ts(11.5)).text_color(t.dim).child("Click a color to change it. Tags and the highlight using it change with it.")))
       .when(this.slot !== null, (el) => el.child(picker()));
     return [
       h_flex().id("pal-now").min_h(38).px(14).py(5).gap(12).items_center()
         .child(v_flex().flex_1().min_w(0).gap(1)
           .child(h_flex().gap(7).items_center()
-            .child(div().min_w(0).truncate().text_size(12.8).text_color(t.foreground).child(`Palette: ${paletteName(cur)}`))
+            .child(div().min_w(0).truncate().text_size(ts(12.8)).text_color(t.foreground).child(`Palette: ${paletteName(cur)}`))
             .when(ofThemes(cur.id).length > 0, (el) => el.child(themeMark(cur.id, "now"))))
-          .child(div().text_size(11.5).text_color(t.dim).child("Tags and the highlight take their colors from it; another palette recolors them")))
+          .child(div().text_size(ts(11.5)).text_color(t.dim).child("Tags and the highlight take their colors from it; another palette recolors them")))
         .child(strip(cur))
         .child(link("pal-open", this.palOpen ? "Done" : "Change", (_e, cx) => { this.palOpen = !this.palOpen; if (!this.palOpen) this.pick(null); cx.notify(); })),
       ...(this.palOpen ? [
@@ -255,11 +258,31 @@ export default class BlackSunSettings extends View {
             cx.notify();
           })),
       ] : []),
-      row("hl", "Highlight color", "The focused agent in the sidebar, and the focused card and tab in grid view",
-        h_flex().flex_none().gap(4).children(cur.colors.map((c, i) => div().id(`hl-${i}`).size(16).flex_none().rounded(5).bg(c).cursor_pointer()
+      // "None": no highlight color; the focused one is marked by the theme's neutral tint, and the
+      // selected space's box, the focused pane and grid card keep plain borders.
+      row("hl", "Highlight color", "The focused agent in the sidebar, the focused tab, pane and grid card, and the selected space's border",
+        h_flex().flex_none().gap(4).items_center()
+          .child(div().id("hl-none").h(16).px(5).flex_none().flex().items_center().rounded(5).text_size(ts(10.5)).cursor_pointer()
+            .border(1).border_color(s.highlightSlot == null ? t.foreground : t.border).text_color(s.highlightSlot == null ? t.foreground : t.dim)
+            .hover((st) => st.opacity(0.8))
+            .on_click((_e, cx) => { this.set({ highlight: null, highlightSlot: null }); cx.notify(); })
+            .child("None"))
+          .children(cur.colors.map((c, i) => div().id(`hl-${i}`).size(16).flex_none().rounded(5).bg(c).cursor_pointer()
           .border(2).border_color(i === s.highlightSlot ? t.foreground : c)
           .hover((st) => st.opacity(0.8))
           .on_click((_e, cx) => { this.set({ highlight: c, highlightSlot: i }); cx.notify(); })))),
+      // The accent: "None" (the text color) or one of the palette's.
+      row("sp", "Accent color", "The selected space's name in the sidebar",
+        h_flex().flex_none().gap(4).items_center()
+          .child(div().id("sp-hl").h(16).px(5).flex_none().flex().items_center().rounded(5).text_size(ts(10.5)).cursor_pointer()
+            .border(1).border_color(s.accentSlot == null ? t.foreground : t.border).text_color(s.accentSlot == null ? t.foreground : t.dim)
+            .hover((st) => st.opacity(0.8))
+            .on_click((_e, cx) => { this.set({ accent: null, accentSlot: null }); cx.notify(); })
+            .child("None"))
+          .children(cur.colors.map((c, i) => div().id(`sp-${i}`).size(16).flex_none().rounded(5).bg(c).cursor_pointer()
+            .border(2).border_color(i === s.accentSlot ? t.foreground : c)
+            .hover((st) => st.opacity(0.8))
+            .on_click((_e, cx) => { this.set({ accent: c, accentSlot: i }); cx.notify(); })))),
       ...[["wash", "Gradients on spaces", "A space's row has its tag color coming in from the left, in place of the square"],
         ["fade", "Gradients on agents and terminals", "The focused one (sidebar row, grid view tab and card) starts in its space's tag color and fades into the highlight"],
         ["glow", "Show status as a glow on the right", "Yellow while an agent works, blue when it's done, red when it needs you, gray when idle, in place of the status character: on its sidebar row and its tabs"],
@@ -277,7 +300,8 @@ export default class BlackSunSettings extends View {
     const size = resized(this.s.windowSize, dir);
     if (size[0] === this.s.windowSize[0] && size[1] === this.s.windowSize[1]) return;
     this.set({ windowSize: size });
-    openOverlay({ mod: "black-sun-settings", kind: "window", key: "black-sun-settings", width: size[0], height: size[1] });
+    // Opened again at the new size, centered (open-settings.js); this one closes.
+    openSettings(size);
   }
 
   // The SPACE TAGS section: how tags show, the tag new spaces start with, each tag (color, name,
@@ -296,10 +320,10 @@ export default class BlackSunSettings extends View {
       return h_flex().id(`tag-${tag.id}`).min_h(40).px(14).py(4).gap(10).items_center()
         // What a space with this tag looks like as a row.
         .child(div().w(52).h(22).flex_none().rounded(6).bg(tag.color).flex().items_center().justify_center()
-          .text_size(11.5).font_medium().text_color(ink(tag.color)).child("Aa"))
+          .text_size(ts(11.5)).font_medium().text_color(ink(tag.color)).child("Aa"))
         .child(input
           ? Input.new(input).flex_1().min_w(0).h(28).px(8).rounded(7).border_1().border_color(this.naming === tag.id ? t.accent : t.input)
-              .bg(t.background).text_size(12.5).text_color(t.foreground)
+              .bg(t.background).text_size(ts(12.5)).text_color(t.foreground)
           : div().flex_1().min_w(0).truncate().child(tag.name))
         .child(h_flex().flex_none().gap(4).children(colors.map((c, i) => swatch(tag, c, i))))
         .child(div().id(`tag-${tag.id}-rm`).flex_none().px(4).text_color(t.dim).cursor_pointer().tooltip("Remove this tag; its spaces become untagged")
@@ -368,12 +392,12 @@ export default class BlackSunSettings extends View {
     const width = this.s.windowSize[0] - 28;
     const colors = (th) => h_flex().w(150).h(16).flex_none().rounded(4).overflow_hidden().border(1).border_color(t.border)
       .children(strip(th).map((c, i) => div().h_full().flex_basis(0).flex_grow(i === 0 ? 3 : 1).bg(c)));
-    const light = () => div().flex_none().text_size(11).text_color(t.dim).child("light");
+    const light = () => div().flex_none().text_size(ts(11)).text_color(t.dim).child("light");
     const option = (th) => h_flex().id(`theme-${th.id}`).h(30).flex_none().px(8).gap(8).items_center().rounded(5).cursor_pointer()
       .hover((st) => st.bg(t.hover))
       .on_click((_e, cx) => { this.themeOpen = false; this.pickTheme(th, cx); cx.notify(); })
-      .child(div().w(12).flex_none().text_size(11).text_color(t.accent).child(th.id === on ? "✓" : ""))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(th.id === on ? t.foreground : t.muted).child(th.name))
+      .child(div().w(12).flex_none().text_size(ts(11)).text_color(t.accent).child(th.id === on ? "✓" : ""))
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(12.5)).text_color(th.id === on ? t.foreground : t.muted).child(th.name))
       .when(!th.dark, (el) => el.child(light()))
       .child(colors(th));
     const list = v_flex().id("theme-list").w(width).max_h(380).overflow_y_scrollbar().p(4).mt(4).gap(1)
@@ -382,17 +406,17 @@ export default class BlackSunSettings extends View {
     const trigger = h_flex().id("theme-trigger").w(width).h(32).px(10).gap(8).items_center().rounded(6)
       .cursor_pointer().border(1).border_color(this.themeOpen ? t.accent : t.border).bg(t.raised)
       .hover((st) => st.bg(t.hover))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.8).text_color(t.foreground).child(now?.name ?? "One of Herdr's own"))
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(12.8)).text_color(t.foreground).child(now?.name ?? "One of Herdr's own"))
       .when(!!now && !now.dark, (el) => el.child(light()))
       .when(!!now, (el) => el.child(colors(now)))
-      .child(div().flex_none().text_size(10).text_color(t.dim).child("▾"));
-    const button = (id, text, go) => div().id(id).flex_none().px(10).h(22).flex().items_center().rounded(5).text_size(12)
+      .child(div().flex_none().text_size(ts(10)).text_color(t.dim).child("▾"));
+    const button = (id, text, go) => div().id(id).flex_none().px(10).h(22).flex().items_center().rounded(5).text_size(ts(12))
       .border(1).border_color(t.border).bg(t.raised).text_color(t.foreground).cursor_pointer()
       .hover((st) => st.bg(t.hover)).on_click((_e, cx) => { go(); this.ask = null; cx.notify(); }).child(text);
     const ask = this.ask;
     const asked = ask && paletteName(this.pal.palettes.find((p) => p.id === ask.id) ?? BUILTIN.find((p) => p.id === ask.id));
     return [
-      div().px(14).pb(6).text_size(11.5).text_color(t.dim).child("The colors of the terminals and panels. Each theme comes with a palette for tags and the highlight."),
+      div().px(14).pb(6).text_size(ts(11.5)).text_color(t.dim).child("The colors of the terminals and panels. Each theme comes with a palette for tags and the highlight."),
       div().px(14).py(3).child(Popover.new("theme-pick").anchor("top_left").open(this.themeOpen)
         .on_open_change((open, cx) => { this.themeOpen = open; cx.notify(); })
         .trigger(trigger).content(list)),
@@ -400,7 +424,7 @@ export default class BlackSunSettings extends View {
         h_flex().flex_none().gap(6)
           .child(button("theme-ask-yes", "Yes", () => this.usePalette(ask.id)))
           .child(button("theme-ask-no", "No", () => {})))] : []),
-      ...(this.themeNote ? [div().px(14).pt(4).text_size(11.5).text_color(t.blocked).child(this.themeNote)] : []),
+      ...(this.themeNote ? [div().px(14).pt(4).text_size(ts(11.5)).text_color(t.blocked).child(this.themeNote)] : []),
     ];
   }
 
@@ -446,11 +470,11 @@ export default class BlackSunSettings extends View {
     const t = theme();
     const s = this.s;
     const label = (text, sub) => v_flex().flex_1().min_w(0).gap(1)
-      .child(div().text_size(12.8).text_color(t.foreground).child(text))
-      .when(!!sub, (el) => el.child(div().text_size(11.5).text_color(t.dim).child(sub)));
+      .child(div().text_size(ts(12.8)).text_color(t.foreground).child(text))
+      .when(!!sub, (el) => el.child(div().text_size(ts(11.5)).text_color(t.dim).child(sub)));
     const row = (id, text, sub, control) => h_flex().id(id).min_h(38).px(14).py(5).gap(12).items_center()
       .child(label(text, sub)).child(control);
-    const heading = (text) => div().px(14).pt(14).pb(4).text_size(11).font_medium().text_color(t.dim).child(text);
+    const heading = (text) => div().px(14).pt(14).pb(4).text_size(ts(11)).font_medium().text_color(t.dim).child(text);
 
     // A switch: accent when on.
     const toggle = (id, on, flip) => div().id(id).w(32).h(18).flex_none().rounded(9).p(2).cursor_pointer()
@@ -466,12 +490,12 @@ export default class BlackSunSettings extends View {
         .child(text);
       return h_flex().flex_none().items_center().gap(2).rounded(6).border(1).border_color(t.border).bg(t.raised)
         .child(btn("down", "−", value > lo))
-        .child(div().w(18).text_size(12.5).text_center().text_color(t.foreground).child(String(value)))
+        .child(div().w(18).text_size(ts(12.5)).text_center().text_color(t.foreground).child(String(value)))
         .child(btn("up", "+", value < hi));
     };
     // One of a few: [value, label] pairs.
     const choiceOf = (id, options, current, put) => h_flex().flex_none().rounded(6).border(1).border_color(t.border).bg(t.raised).p(2).gap(2)
-      .children(options.map(([v, text]) => div().id(`${id}-${v}`).px(8).h(20).flex().items_center().rounded(4).text_size(12).cursor_pointer()
+      .children(options.map(([v, text]) => div().id(`${id}-${v}`).px(8).h(20).flex().items_center().rounded(4).text_size(ts(12)).cursor_pointer()
         .text_color(v === current ? t.foreground : t.muted)
         .when(v === current, (el) => el.bg(t.selected))
         .when(v !== current, (el) => el.hover((st) => st.bg(t.hover)))
@@ -479,7 +503,7 @@ export default class BlackSunSettings extends View {
         .child(text)));
     // 1m 5m 15m 30m
     const choice = (id, values, current, put) => choiceOf(id, values.map((v) => [v, `${v}m`]), current, put);
-    const link = (id, text, go) => div().id(id).flex_none().text_size(12.5).text_color(t.accent).cursor_pointer()
+    const link = (id, text, go) => div().id(id).flex_none().text_size(ts(12.5)).text_color(t.accent).cursor_pointer()
       .hover((st) => st.underline()).on_click(go).child(text);
 
     const hot = hotkeyState(keys(), shared("layout") ?? "black-sun");
@@ -516,7 +540,7 @@ export default class BlackSunSettings extends View {
           : this.yolo === "some" ? "Only one of them is set to start in yolo mode now; switch to set both"
           : "No permission prompts (Codex also skips its sandbox). Every new agent, from any menu or layout; running ones keep their mode",
         toggle("yolo-t", this.yolo === true, (cx) => { if (this.yolo !== undefined && this.yolo !== null) this.setYolo(this.yolo !== true, cx); })))
-      .when(!!this.yoloNote, (el) => el.child(div().px(14).pt(2).text_size(11.5).text_color(t.blocked).child(this.yoloNote)))
+      .when(!!this.yoloNote, (el) => el.child(div().px(14).pt(2).text_size(ts(11.5)).text_color(t.blocked).child(this.yoloNote)))
       .child(heading("AGENT NAMES"))
       .child(row("n-sync", "Name agents after their titles", "Tab and row follow what each agent says it's doing; names you type stay",
         toggle("n-sync-t", s.sync, () => this.set({ sync: !s.sync }))))
@@ -529,20 +553,20 @@ export default class BlackSunSettings extends View {
         choice("u-every-c", USAGE_MINUTES, s.usageMinutes, (v) => this.set({ usageMinutes: v }))))
       .child(heading("HOTKEYS"))
       .children(hot.map((h) => row(`k-${h.action}`, h.label, null,
-        div().flex_none().text_size(12).text_color(h.bound ? t.muted : t.dim).child(h.bound ? pretty(h.bound) : `not set (${pretty(h.keys)})`))))
+        div().flex_none().text_size(ts(12)).text_color(h.bound ? t.muted : t.dim).child(h.bound ? pretty(h.bound) : `not set (${pretty(h.keys)})`))))
       .child(row("k-digits", "Go to an agent or terminal by its number", s.numbers === "global" ? "Its number in the whole sidebar" : "Its number in the space you are in",
-        div().flex_none().text_size(12).text_color(digits === 9 ? t.muted : t.dim).child(digits === 9 ? "⌘1–9" : digits ? `${digits} of 9 set (⌘1–9)` : "not set (⌘1–9)")))
+        div().flex_none().text_size(ts(12)).text_color(digits === 9 ? t.muted : t.dim).child(digits === 9 ? "⌘1–9" : digits ? `${digits} of 9 set (⌘1–9)` : "not set (⌘1–9)")))
       .when(missing > 0, (el) => el.child(row("k-add", `${missing} not set`, "Adds them to keys.json, in this layout's section",
         link("k-add-l", "Add missing keys", (_e, cx) => this.addKeys(cx)))))
-      .when(!!this.keysNote, (el) => el.child(div().px(14).pt(2).text_size(11.5).text_color(t.muted).child(this.keysNote)))
+      .when(!!this.keysNote, (el) => el.child(div().px(14).pt(2).text_size(ts(11.5)).text_color(t.muted).child(this.keysNote)))
       .child(heading("LOOK"))
       .child(row("look", "Fonts and sizes", "Herdr's own settings, with its own themes too",
         link("look-l", "Open Settings → Look", () => { closeOverlay(props()?.overlay); run("app.settings", { section: "look" }); })));
 
     const header = h_flex().h(44).px(14).gap(8).items_center().flex_none().border_b(1).border_color(t.border)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("black-sun settings"))
+      .child(div().text_size(ts(14)).font_semibold().text_color(t.foreground).child("black-sun settings"))
       .child(div().flex_1())
-      .child(div().id("bss-reset").px(6).text_size(12).text_color(t.dim).cursor_pointer().tooltip("Agent names, usage and the highlight color back to their defaults")
+      .child(div().id("bss-reset").px(6).text_size(ts(12)).text_color(t.dim).cursor_pointer().tooltip("Agent names, usage and the highlight color back to their defaults")
         .hover((st) => st.text_color(t.foreground)).on_mouse_down("left", stop)
         .on_click((_e, cx) => { setShared(KEY, { ...DEFAULTS, windowSize: s.windowSize }); this.repaint(); cx.notify(); }).child("Reset"))
       .child(h_flex().flex_none().items_center().gap(2).rounded(6).border(1).border_color(t.border).bg(t.raised).on_mouse_down("left", stop)
@@ -553,7 +577,7 @@ export default class BlackSunSettings extends View {
       .child(div().id("bss-close").px(6).text_color(t.dim).cursor_pointer().tooltip("Close (Esc)")
         .hover((st) => st.text_color(t.foreground)).on_mouse_down("left", stop).on_click(() => closeOverlay(props()?.overlay)).child("✕"));
 
-    return v_flex().id("bss").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_size(13)
+    return v_flex().id("bss").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_size(ts(13))
       .on_key_down((e) => { if (e.key === "escape") closeOverlay(props()?.overlay); })
       .child(header).child(body);
   }

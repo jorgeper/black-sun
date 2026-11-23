@@ -39,6 +39,10 @@ export const BUILTIN = [
   P("b18", "One Dark", "e06c75 d19a66 e5c07b 98c379 56b6c2 61afef c678dd be5046 528bff abb2bf 7f848e 5c6370"),
   P("b19", "Anthropic Dark", "d97757 d1675a d4a27f e3c39f a3bd82 788c5d 8fb8ae 6a9bcc cbcadb c46686 d98aa5 c2c0b6"),
   P("b20", "Anthropic Light", "c96442 b5473a b8863e 9a6a2f 788c5d 5f7343 3f7d72 5fa093 3f6f9f 6a9bcc a04a6b c46686"),
+  // The terminal's own ANSI colors (graphite's), in Black Sun's order where it has them (blue,
+  // teal, green, yellow, then its bright yellow where Black Sun has orange, red, pink, violet,
+  // indigo, cyan, olive, grey).
+  P("b21", "Black Sun TUI", "96b2d7 8cbdc3 a6bd91 d8be87 ead2a1 dc8c95 f0a5ad b5a2ce b0cbef a4d5db bad5a2 818793"),
 ];
 const builtin = () => BUILTIN.map((p) => ({ ...p, colors: [...p.colors] }));
 const IDS = BUILTIN.map((p) => p.id);
@@ -50,7 +54,7 @@ const FIRST = IDS.slice(0, 15);
 export const THEME_PALETTE = {
   "black-sun": "b1", nord: "b2", "catppuccin-mocha": "b3", dracula: "b4", "gruvbox-dark": "b5",
   "solarized-dark": "b6", "solarized-light": "b6", "tokyo-night": "b7", "rose-pine": "b8",
-  monokai: "b16", "gruvbox-light": "b17", "one-dark": "b18", "anthropic-dark": "b19", "anthropic-light": "b20",
+  monokai: "b16", "gruvbox-light": "b17", "one-dark": "b18", "anthropic-dark": "b19", "anthropic-light": "b20", tui: "b21",
 };
 // A theme's palette id (null for a theme that isn't black-sun's).
 export const forTheme = (themeId) => THEME_PALETTE[themeId] ?? null;

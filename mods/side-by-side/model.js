@@ -100,6 +100,17 @@ export const isRow = (state) => !state.root || typeof state.root === "string" ||
 
 export const setOn = (state, on) => ({ ...state, on: !!on, ...(on ? {} : { arrange: false, carry: null }) });
 
+// Whether the grid view should close because the keyboard moved (from `was` to `now`, terminal
+// addresses) to a terminal the grid doesn't hold: picked in the sidebar, by ⌘1-9 or anywhere else,
+// it would otherwise be focused out of sight, behind the grid, taking the keys. Not while arranging
+// or dragging, not for a pane without a terminal, and not before the keyboard has moved (`was`
+// unknown, or the same).
+export function leavesFor(state, was, now) {
+  if (!state.on || state.arrange || state.carry) return false;
+  if (!now || !was || now === was) return false;
+  return !has(state, now);
+}
+
 // A node by reference: { leaf: <terminal> } or { node: <split id> }.
 const matches = (n, ref) => (isSplit(n) ? n.id === ref.node : n === ref.leaf);
 

@@ -34,8 +34,13 @@ export function panels(bg, ink, dark, accent) {
 
 // ansi: black red green yellow blue magenta cyan white, then the bright eight.
 // ink: the panels' text color, when the terminal's is too faint for a sidebar.
-const theme = (id, name, dark, background, foreground, selection, accent, ansi, ink = foreground) =>
-  ({ id, name, dark, file: { background, foreground, selection, cursor: foreground, ansi, colors: panels(background, ink, dark, accent) } });
+// status: a theme's own status colors ({ working, blocked, done }), else Herdr's.
+const theme = (id, name, dark, background, foreground, selection, accent, ansi, ink = foreground, status = {}) =>
+  ({ id, name, dark, file: { background, foreground, selection, cursor: foreground, ansi, colors: { ...panels(background, ink, dark, accent), ...status } } });
+
+// Herdr's graphite terminal colors, as its themes() reports them.
+const GRAPHITE = ["#45484f", "#dc8c95", "#a6bd91", "#d8be87", "#96b2d7", "#b5a2ce", "#8cbdc3", "#d2d4d9",
+  "#818793", "#f0a5ad", "#bad5a2", "#ead2a1", "#b0cbef", "#cbb7e6", "#a4d5db", "#f0f0f2"];
 
 export const BLACK_SUN = { id: "black-sun", name: "Black Sun", dark: true, builtin: "graphite",
   // What graphite looks like, for its strip in the list.
@@ -43,6 +48,11 @@ export const BLACK_SUN = { id: "black-sun", name: "Black Sun", dark: true, built
 
 export const THEMES = [
   BLACK_SUN,
+  // Black Sun with everything in the terminal's own colors, as a TUI is: graphite's terminal as
+  // is, the panels' text the terminal's, the accent its blue, and working, needs you and done its
+  // yellow, red and blue. (The UI font is the layout's: black-sun sets the terminals' one.)
+  theme("tui", "Black Sun TUI", true, "#17191d", "#d2d4d9", "#394454", GRAPHITE[4], GRAPHITE, "#d2d4d9",
+    { working: GRAPHITE[3], blocked: GRAPHITE[1], done: GRAPHITE[4] }),
   theme("monokai", "Monokai", true, "#272822", "#f8f8f2", "#49483e", "#a6e22e",
     ["#49483e", "#f92672", "#a6e22e", "#e6db74", "#66d9ef", "#ae81ff", "#a1efe4", "#f8f8f2",
      "#75715e", "#f92672", "#a6e22e", "#e6db74", "#66d9ef", "#ae81ff", "#a1efe4", "#f9f8f5"]),

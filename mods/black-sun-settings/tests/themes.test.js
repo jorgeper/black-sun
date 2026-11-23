@@ -56,7 +56,9 @@ test("panels take the theme's tint: bars a step back from the terminals, menus a
   assert.equal(mix("#102030", "#102030", 0.7), "#102030");
   for (const t of THEMES.filter((x) => x.file)) {
     const c = t.file.colors, bg = t.file.background;
-    assert.deepEqual(c, panels(bg, c.foreground, t.dark, c.accent), t.id);
+    // The panels are panels()'s; a theme may also give its own status colors.
+    const { working: _w, blocked: _b, done: _d, ...own } = c;
+    assert.deepEqual(own, panels(bg, c.foreground, t.dark, c.accent), t.id);
     assert.equal(c.background, bg, t.id);
     assert.ok(lightness(c.chrome) < lightness(bg), `${t.id} chrome`);
     assert.ok(lightness(c.canvas) < lightness(bg), `${t.id} canvas`);
@@ -77,4 +79,24 @@ test("picking a theme of the other lightness sets the appearance, keeping the ot
   assert.deepEqual(JSON.parse(withAppearance('{"zoom": 2}', true, false)), { zoom: 2, appearance: "dark" });
   assert.deepEqual(JSON.parse(withAppearance(null, false, true)), { appearance: "light" });
   assert.equal(withAppearance("not json", false, true), null);
+});
+
+// Herdr's graphite, as themes() reports it: the terminals' colors Black Sun TUI keeps.
+const GRAPHITE = ["#45484f", "#dc8c95", "#a6bd91", "#d8be87", "#96b2d7", "#b5a2ce", "#8cbdc3", "#d2d4d9",
+  "#818793", "#f0a5ad", "#bad5a2", "#ead2a1", "#b0cbef", "#cbb7e6", "#a4d5db", "#f0f0f2"];
+
+test("Black Sun TUI: graphite's terminal as is, and the panels in the terminal's own colors", () => {
+  const t = THEMES.find((x) => x.id === "tui");
+  assert.ok(t, "there is a tui theme");
+  assert.equal(t.name, "Black Sun TUI");
+  assert.equal(t.dark, true);
+  assert.equal(THEMES[1], t, "right after Black Sun");
+  const f = t.file;
+  assert.deepEqual(f.ansi, GRAPHITE);
+  assert.deepEqual([f.background, f.foreground, f.selection, f.cursor], ["#17191d", "#d2d4d9", "#394454", "#d2d4d9"]);
+  // The panels' text is the terminal's; accent and status colors are its ANSI colors.
+  assert.equal(f.colors.foreground, "#d2d4d9");
+  assert.equal(f.colors.accent, GRAPHITE[4]);
+  assert.deepEqual([f.colors.working, f.colors.blocked, f.colors.done], [GRAPHITE[3], GRAPHITE[1], GRAPHITE[4]]);
+  assert.equal(herdrName(t), "black-sun-tui");
 });

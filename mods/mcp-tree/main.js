@@ -6,6 +6,7 @@
 // or error, how to fix it, its tools, its instructions, its config without secrets, and how to
 // update or remove it.
 import { View, div, image, svg } from "gpui-kit";
+import { ts } from "./textsize.js";
 import { v_flex, h_flex, TextView, Popover } from "gpui-base";
 import { theme, layout, focused, props, openOverlay, closeOverlay, shared, setShared, settings } from "herdr";
 import { countServers, toggleId } from "./model.js";
@@ -113,20 +114,21 @@ export default class McpTree extends View {
     const open = () => openOverlay({ mod: "mcp-tree", kind: "dialog", props: { agent: focusedAddress() }, width: 560, height: 640 });
     const failedDot = (el) => el.child(div().w(6).h(6).rounded(3).flex_none().bg(t.blocked));
     if (narrow()) {
-      return div().id("mcp-btn").size_full().bg(t.chrome).border_t(1).border_color(t.border).flex().items_center().justify_center().gap(3)
+      return div().id("mcp-btn").size_full().bg(t.chrome).flex().items_center().justify_center().gap(3)
         .cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .tooltip(`${label} — ${tip}`).on_click(open).child("⬡")
         .when(!!c?.failed, failedDot);
     }
     // In the sidebar's tools row, beside Skills and usage: the word unless the sidebar is very narrow;
     // a failed server is a red dot (the tooltip says how many).
-    const roomy = (find(layout(), "sidebar")?.size?.px ?? Infinity) >= 250;
+    // The words need more room when every text is the terminals' size (Black Sun TUI, textsize.js).
+    const roomy = (find(layout(), "sidebar")?.size?.px ?? Infinity) >= (settings()?.theme === "black-sun-tui" ? 330 : 250);
     const short = c == null ? "–" : String(c.total);
-    return div().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(2).flex().items_center().child(
+    return div().size_full().bg(t.chrome).px(2).flex().items_center().child(
       h_flex().id("mcp-btn").w_full().min_w(0).h(26).px(5).gap(5).items_center().rounded(6).cursor_pointer()
         .hover((s) => s.bg(t.hover)).on_click(open).tooltip(roomy ? tip : `${label}: ${tip}`)
-        .child(div().flex_none().text_size(12).text_color(t.dim).child("⬡"))
-        .child(div().min_w(0).truncate().text_size(12.5).text_color(t.muted).child(roomy ? (c == null ? "MCP" : `MCP ${c.total}`) : short))
+        .child(div().flex_none().text_size(ts(12)).text_color(t.dim).child("⬡"))
+        .child(div().min_w(0).truncate().text_size(ts(12.5)).text_color(t.muted).child(roomy ? (c == null ? "MCP" : `MCP ${c.total}`) : short))
         .when(!!c?.failed, failedDot));
   }
 
@@ -139,12 +141,12 @@ export default class McpTree extends View {
       .when(available, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { this.pickOpen = false; this.reload(cx, id); }))
       .when(!available, (el) => el.tooltip(`${program?.name ?? "This agent"}: MCP servers are shown for Claude Code agents only`))
-      .child(div().w(12).text_size(11).text_color(t.accent).child(this.sel === id ? "✓" : ""))
-      .child(program === undefined ? div().w(14).flex_none().text_size(12).text_color(t.dim).child("◎")
+      .child(div().w(12).text_size(ts(11)).text_color(t.accent).child(this.sel === id ? "✓" : ""))
+      .child(program === undefined ? div().w(14).flex_none().text_size(ts(12)).text_color(t.dim).child("◎")
         : programIcon(program, 14, available ? t.foreground : t.dim))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5)
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(12.5))
         .text_color(!available ? t.dim : this.sel === id ? t.foreground : t.muted).child(label))
-      .when(!!hint, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(hint)));
+      .when(!!hint, (el) => el.child(div().flex_none().text_size(ts(11)).text_color(t.dim).child(hint)));
     const list = v_flex().id("pick-list").w(320).max_h(340).overflow_y_scrollbar().p(4).mt(4).gap(1)
       .rounded(8).border(1).border_color(t.border).bg(t.raised).shadow_lg()
       .children(this.entries.map((e) => option(e.address, e.label, e.program,
@@ -154,17 +156,17 @@ export default class McpTree extends View {
     const trigger = h_flex().id("pick-trigger").w(320).h(28).px(10).gap(8).items_center().rounded(6)
       .cursor_pointer().border(1).border_color(this.pickOpen ? t.accent : t.border).bg(t.raised)
       .hover((s) => s.bg(t.hover))
-      .child(this.sel === GLOBAL ? div().w(14).flex_none().text_size(12).text_color(t.dim).child("◎")
+      .child(this.sel === GLOBAL ? div().w(14).flex_none().text_size(ts(12)).text_color(t.dim).child("◎")
         : programIcon(selected?.program, 14, t.foreground))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(current))
-      .child(div().text_size(10).text_color(t.dim).child("▾"));
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(12.5)).text_color(t.foreground).child(current))
+      .child(div().text_size(ts(10)).text_color(t.dim).child("▾"));
     return Popover.new("agent-pick").anchor("top_left").open(this.pickOpen)
       .on_open_change((open, cx) => { this.pickOpen = open; cx.notify(); })
       .trigger(trigger).content(list);
   }
 
   smallButton(t, id, label, tip, onClick) {
-    return div().id(id).flex_none().px(8).h(22).flex().items_center().rounded(5).text_size(11.5)
+    return div().id(id).flex_none().px(8).h(22).flex().items_center().rounded(5).text_size(ts(11.5))
       .border(1).border_color(t.border).bg(t.raised).text_color(t.muted).cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_click((_e, cx) => { cx.stop_propagation?.(); onClick(cx); })
@@ -181,24 +183,24 @@ export default class McpTree extends View {
 
   section(t, title, ...children) {
     return v_flex().gap(6)
-      .child(div().text_size(11).font_medium().text_color(t.dim).child(title.toUpperCase()))
+      .child(div().text_size(ts(11)).font_medium().text_color(t.dim).child(title.toUpperCase()))
       .children(children);
   }
 
   steps(t, id, list) {
     const mono = settings().font_family ?? "JetBrains Mono";
     return list.map((st, i) => v_flex().gap(4)
-      .child(div().text_size(12.5).line_height("19px").text_color(t.foreground).child(selectable(`${id}-t${i}`, st.text)))
+      .child(div().text_size(ts(12.5)).line_height("19px").text_color(t.foreground).child(selectable(`${id}-t${i}`, st.text)))
       .when(!!st.cmd, (el) => el.child(
         h_flex().gap(8).items_center().px(8).py(5).rounded(5).bg(t.raised).border(1).border_color(t.border)
-          .child(div().flex_1().min_w(0).font_family(mono).text_size(12).text_color(t.foreground).child(selectable(`${id}-c${i}`, st.cmd)))
+          .child(div().flex_1().min_w(0).font_family(mono).text_size(ts(12)).text_color(t.foreground).child(selectable(`${id}-c${i}`, st.cmd)))
           .child(this.copyButton(t, `${id}-${i}`, st.cmd)))));
   }
 
   pairs(t, id, rows) {
     return rows.map(([k, v], i) => h_flex().gap(10).items_start()
-      .child(div().w(110).flex_none().text_size(12).text_color(t.dim).child(k))
-      .child(div().flex_1().min_w(0).text_size(12.5).text_color(t.foreground).child(selectable(`${id}-${i}`, v))));
+      .child(div().w(110).flex_none().text_size(ts(12)).text_color(t.dim).child(k))
+      .child(div().flex_1().min_w(0).text_size(ts(12.5)).text_color(t.foreground).child(selectable(`${id}-${i}`, v))));
   }
 
   renderInfo(t) {
@@ -206,27 +208,27 @@ export default class McpTree extends View {
     const srv = this.info.server;
     const header = h_flex().h(44).px(14).gap(8).items_center().flex_none().border_b(1).border_color(t.border)
       .child(div().w(8).h(8).rounded(4).flex_none().bg(statusColor(t, srv.status)))
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child(srv.display))
-      .when(!!d?.kind, (el) => el.child(div().px(8).h(20).flex().items_center().rounded(10).text_size(11)
+      .child(div().text_size(ts(14)).font_semibold().text_color(t.foreground).child(srv.display))
+      .when(!!d?.kind, (el) => el.child(div().px(8).h(20).flex().items_center().rounded(10).text_size(ts(11))
         .bg(t.raised).border(1).border_color(t.border).text_color(t.muted).child(d.kind)))
       .child(div().flex_1())
       .child(div().id("info-close").px(6).text_color(t.dim).cursor_pointer().tooltip("Close (Esc)")
         .hover((s) => s.text_color(t.foreground)).on_click(() => closeOverlay(props().overlay)).child("✕"));
-    if (d?.error && !d.kind) return v_flex().size_full().child(header).child(div().p(16).text_size(12.5).text_color(t.muted).child(d.error));
+    if (d?.error && !d.kind) return v_flex().size_full().child(header).child(div().p(16).text_size(ts(12.5)).text_color(t.muted).child(d.error));
     const mono = settings().font_family ?? "JetBrains Mono";
     const failed = srv.status === "failed";
     const body = v_flex().id("info-body").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(14).gap(18)
-      .child(div().text_size(12.5).text_color(t.muted).child(selectable("info-scope", d.scope)))
+      .child(div().text_size(ts(12.5)).text_color(t.muted).child(selectable("info-scope", d.scope)))
       .child(this.section(t, "Status",
-        div().text_size(12.5).line_height("19px").text_color(failed ? t.blocked : t.foreground).child(selectable("info-status", d.statusText))))
+        div().text_size(ts(12.5)).line_height("19px").text_color(failed ? t.blocked : t.foreground).child(selectable("info-status", d.statusText))))
       .when(d.fix.length > 0, (el) => el.child(this.section(t, failed ? "Fix it" : "Load it", ...this.steps(t, "fix", d.fix))))
       .when(d.tools.length > 0, (el) => el.child(this.section(t, `Tools · ${d.tools.length}`,
-        div().font_family(mono).text_size(12).line_height("19px").text_color(t.foreground)
+        div().font_family(mono).text_size(ts(12)).line_height("19px").text_color(t.foreground)
           .child(selectable("info-tools", d.tools.join("\n"))))))
       .when(!!d.instructions, (el) => el.child(this.section(t, "Instructions it gives Claude",
-        div().text_size(12.5).line_height("19px").text_color(t.foreground).child(selectable("info-instr", d.instructions)))))
+        div().text_size(ts(12.5)).line_height("19px").text_color(t.foreground).child(selectable("info-instr", d.instructions)))))
       .when(d.config.length > 0, (el) => el.child(this.section(t, "Config", ...this.pairs(t, "cfg", d.config),
-        div().text_size(11.5).text_color(t.dim).child("Header, environment and argument values are never shown."))))
+        div().text_size(ts(11.5)).text_color(t.dim).child("Header, environment and argument values are never shown."))))
       .child(this.section(t, "Source", ...this.pairs(t, "src", d.source)))
       .child(this.section(t, "Update", ...this.steps(t, "up", d.update)))
       .child(this.section(t, "Remove", ...this.steps(t, "rm", d.remove)));
@@ -241,9 +243,9 @@ export default class McpTree extends View {
       .cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click(() => setShared(OPEN_KEY, toggleId(openIds(), g.id)))
       .when(c.failed > 0, (el) => el.tooltip(`${c.failed} failed in here`))
-      .child(div().w(10).text_size(10).text_color(t.dim).child(open ? "▾" : "▸"))
-      .child(div().text_size(13.5).font_semibold().text_color(mix(t.foreground, t.muted, 0.7)).child(g.label))
-      .child(div().text_size(11.5).text_color(t.dim).child(String(c.total)))
+      .child(div().w(10).text_size(ts(10)).text_color(t.dim).child(open ? "▾" : "▸"))
+      .child(div().text_size(ts(13.5)).font_semibold().text_color(mix(t.foreground, t.muted, 0.7)).child(g.label))
+      .child(div().text_size(ts(11.5)).text_color(t.dim).child(String(c.total)))
       .when(c.failed > 0, (el) => el.child(div().w(7).h(7).rounded(4).flex_none().bg(t.blocked)));
   }
 
@@ -260,10 +262,10 @@ export default class McpTree extends View {
       .tooltip(s.error ? `Failed: ${s.error}` : STATUS_TIP[s.status] ?? s.status)
       .on_click(() => this.openInfo(s))
       .child(div().w(7).h(7).rounded(4).flex_none().bg(statusColor(t, s.status)))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5)
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(12.5))
         .text_color(s.status === "not loaded" ? t.muted : t.foreground).child(s.display))
-      .child(div().flex_none().text_size(11.5).text_color(s.status === "failed" ? t.blocked : t.dim).child(right))
-      .child(div().id(`info-${s.group}-${s.name}`).flex_none().w(18).text_size(13).text_color(t.dim).cursor_pointer()
+      .child(div().flex_none().text_size(ts(11.5)).text_color(s.status === "failed" ? t.blocked : t.dim).child(right))
+      .child(div().id(`info-${s.group}-${s.name}`).flex_none().w(18).text_size(ts(13)).text_color(t.dim).cursor_pointer()
         .hover((st) => st.text_color(t.foreground)).tooltip("About this server")
         .on_click((_e, cx) => { cx.stop_propagation?.(); this.openInfo(s); })
         .child("ⓘ"));
@@ -285,31 +287,31 @@ export default class McpTree extends View {
     const summary = c == null ? "" : this.sel === GLOBAL ? String(c.total)
       : `${c.connected}/${c.total} connected${c.failed ? ` · ${c.failed} failed` : ""}`;
     const header = h_flex().h(44).px(14).gap(8).items_center().flex_none().border_b(1).border_color(t.border)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("MCP servers"))
-      .child(div().text_size(12).text_color(c?.failed ? t.blocked : t.dim).child(summary))
+      .child(div().text_size(ts(14)).font_semibold().text_color(t.foreground).child("MCP servers"))
+      .child(div().text_size(ts(12)).text_color(c?.failed ? t.blocked : t.dim).child(summary))
       .child(div().flex_1())
       .child(div().id("mcp-reload").px(6).text_color(t.dim).cursor_pointer().tooltip("Reload")
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.reload(cx, this.sel)).child("↻"))
       .child(div().id("mcp-close").px(6).text_color(t.dim).cursor_pointer().tooltip("Close (Esc)")
         .hover((s) => s.text_color(t.foreground)).on_click(() => closeOverlay(props().overlay)).child("✕"));
     const picker = h_flex().px(14).py(8).gap(10).items_center().flex_none().border_b(1).border_color(t.border)
-      .child(div().text_size(12).text_color(t.dim).child("Agent"))
+      .child(div().text_size(ts(12)).text_color(t.dim).child("Agent"))
       .child(this.picker(t))
       .child(div().flex_1())
-      .child(div().text_size(11.5).text_color(t.dim).child(`${this.entries.length} agents`));
+      .child(div().text_size(ts(11.5)).text_color(t.dim).child(`${this.entries.length} agents`));
     let body;
     if (this.loading && !this.tree) {
-      body = div().p(16).text_size(12.5).text_color(t.dim).child("Loading…");
+      body = div().p(16).text_size(ts(12.5)).text_color(t.dim).child("Loading…");
     } else if (this.tree?.error) {
       body = v_flex().p(16).gap(10)
-        .child(div().text_size(12.5).text_color(t.muted).child(this.tree.error))
-        .child(div().id("show-global").w_auto().text_size(12.5).text_color(t.accent).cursor_pointer()
+        .child(div().text_size(ts(12.5)).text_color(t.muted).child(this.tree.error))
+        .child(div().id("show-global").w_auto().text_size(ts(12.5)).text_color(t.accent).cursor_pointer()
           .on_click((_e, cx) => this.reload(cx, GLOBAL)).child("Show Global"));
     } else if (!this.tree?.groups?.length) {
-      body = div().p(16).text_size(12.5).text_color(t.muted).child("No MCP servers configured.");
+      body = div().p(16).text_size(ts(12.5)).text_color(t.muted).child("No MCP servers configured.");
     } else {
       body = v_flex().id("mcp-body").flex_1().min_h(0).overflow_y_scrollbar().px(6).py(6)
-        .when(this.sel === GLOBAL, (el) => el.child(div().px(8).pb(6).text_size(11.5).text_color(t.dim)
+        .when(this.sel === GLOBAL, (el) => el.child(div().px(8).pb(6).text_size(ts(11.5)).text_color(t.dim)
           .child("Servers every new session gets outside a project. Pick an agent to see which connected; claude.ai connectors show there too.")))
         .children(this.rows(t, this.tree.groups, 0));
     }

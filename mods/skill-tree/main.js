@@ -4,6 +4,7 @@
 // "Global" and a collapsible tree. A skill's or plugin's ⓘ opens it a third way, as an info
 // dialog (props().info): kind, source, path, its own description, update and remove.
 import { View, div, image, svg } from "gpui-kit";
+import { ts } from "./textsize.js";
 import { v_flex, h_flex, TextView, Popover } from "gpui-base";
 import { theme, layout, focused, props, openOverlay, closeOverlay, shared, setShared, settings } from "herdr";
 import { countSkills, toggleId } from "./model.js";
@@ -109,18 +110,19 @@ export default class SkillTree extends View {
     const label = this.count == null ? "Skills" : `Skills · ${this.count}`;
     const open = () => openOverlay({ mod: "skill-tree", kind: "dialog", props: { agent: focusedAddress() }, width: 560, height: 640 });
     if (narrow()) {
-      return div().id("skills-btn").size_full().bg(t.chrome).border_t(1).border_color(t.border).flex().items_center().justify_center()
+      return div().id("skills-btn").size_full().bg(t.chrome).flex().items_center().justify_center()
         .cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .tooltip(label).on_click(open).child("◆");
     }
     // In the sidebar's tools row, beside MCP and usage: the word unless the sidebar is very narrow.
-    const roomy = (find(layout(), "sidebar")?.size?.px ?? Infinity) >= 250;
+    // The words need more room when every text is the terminals' size (Black Sun TUI, textsize.js).
+    const roomy = (find(layout(), "sidebar")?.size?.px ?? Infinity) >= (settings()?.theme === "black-sun-tui" ? 330 : 250);
     const short = this.count == null ? "–" : String(this.count);
-    return div().size_full().bg(t.chrome).border_t(1).border_color(t.border).pl(6).pr(0).flex().items_center().child(
+    return div().size_full().bg(t.chrome).pl(6).pr(0).flex().items_center().child(
       h_flex().id("skills-btn").w_full().min_w(0).h(26).px(5).gap(5).items_center().rounded(6).cursor_pointer()
         .hover((s) => s.bg(t.hover)).on_click(open).tooltip(roomy ? "Skills this agent has loaded" : `${label}: skills this agent has loaded`)
-        .child(div().flex_none().text_size(12).text_color(t.dim).child("◆"))
-        .child(div().min_w(0).truncate().text_size(12.5).text_color(t.muted).child(roomy ? (this.count == null ? "Skills" : `Skills ${this.count}`) : short)));
+        .child(div().flex_none().text_size(ts(12)).text_color(t.dim).child("◆"))
+        .child(div().min_w(0).truncate().text_size(ts(12.5)).text_color(t.muted).child(roomy ? (this.count == null ? "Skills" : `Skills ${this.count}`) : short)));
   }
 
   // The agent picker: a dropdown of every agent (Claude Code ones show what they loaded, others
@@ -134,12 +136,12 @@ export default class SkillTree extends View {
       .when(available, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { this.pickOpen = false; this.reload(cx, id); }))
       .when(!available, (el) => el.tooltip(`${program?.name ?? "This agent"}: its folder isn't known, so its skills can't be shown`))
-      .child(div().w(12).text_size(11).text_color(t.accent).child(this.sel === id ? "✓" : ""))
-      .child(program === undefined ? div().w(14).flex_none().text_size(12).text_color(t.dim).child("◎")
+      .child(div().w(12).text_size(ts(11)).text_color(t.accent).child(this.sel === id ? "✓" : ""))
+      .child(program === undefined ? div().w(14).flex_none().text_size(ts(12)).text_color(t.dim).child("◎")
         : programIcon(program, 14, available ? t.foreground : t.dim))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5)
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(12.5))
         .text_color(!available ? t.dim : this.sel === id ? t.foreground : t.muted).child(label))
-      .when(!!hint, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(hint)));
+      .when(!!hint, (el) => el.child(div().flex_none().text_size(ts(11)).text_color(t.dim).child(hint)));
     const list = v_flex().id("pick-list").w(320).max_h(340).overflow_y_scrollbar().p(4).mt(4).gap(1)
       .rounded(8).border(1).border_color(t.border).bg(t.raised).shadow_lg()
       .children(this.entries.map((e) => option(e.address, e.label, e.program,
@@ -149,17 +151,17 @@ export default class SkillTree extends View {
     const trigger = h_flex().id("pick-trigger").w(320).h(28).px(10).gap(8).items_center().rounded(6)
       .cursor_pointer().border(1).border_color(this.pickOpen ? t.accent : t.border).bg(t.raised)
       .hover((s) => s.bg(t.hover))
-      .child(this.sel === GLOBAL ? div().w(14).flex_none().text_size(12).text_color(t.dim).child("◎")
+      .child(this.sel === GLOBAL ? div().w(14).flex_none().text_size(ts(12)).text_color(t.dim).child("◎")
         : programIcon(selected?.program, 14, t.foreground))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(current))
-      .child(div().text_size(10).text_color(t.dim).child("▾"));
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(12.5)).text_color(t.foreground).child(current))
+      .child(div().text_size(ts(10)).text_color(t.dim).child("▾"));
     return Popover.new("agent-pick").anchor("top_left").open(this.pickOpen)
       .on_open_change((open, cx) => { this.pickOpen = open; cx.notify(); })
       .trigger(trigger).content(list);
   }
 
   smallButton(t, id, label, tip, onClick) {
-    return div().id(id).flex_none().px(8).h(22).flex().items_center().rounded(5).text_size(11.5)
+    return div().id(id).flex_none().px(8).h(22).flex().items_center().rounded(5).text_size(ts(11.5))
       .border(1).border_color(t.border).bg(t.raised).text_color(t.muted).cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_click((_e, cx) => { cx.stop_propagation?.(); onClick(cx); })
@@ -176,17 +178,17 @@ export default class SkillTree extends View {
 
   section(t, title, ...children) {
     return v_flex().gap(6)
-      .child(div().text_size(11).font_medium().text_color(t.dim).child(title.toUpperCase()))
+      .child(div().text_size(ts(11)).font_medium().text_color(t.dim).child(title.toUpperCase()))
       .children(children);
   }
 
   steps(t, id, list) {
     const mono = settings().font_family ?? "JetBrains Mono";
     return list.map((st, i) => v_flex().gap(4)
-      .child(div().text_size(12.5).text_color(t.foreground).child(selectable(`${id}-t${i}`, st.text)))
+      .child(div().text_size(ts(12.5)).text_color(t.foreground).child(selectable(`${id}-t${i}`, st.text)))
       .when(!!st.cmd, (el) => el.child(
         h_flex().gap(8).items_center().px(8).py(5).rounded(5).bg(t.raised).border(1).border_color(t.border)
-          .child(div().flex_1().min_w(0).font_family(mono).text_size(12).text_color(t.foreground).child(selectable(`${id}-c${i}`, st.cmd)))
+          .child(div().flex_1().min_w(0).font_family(mono).text_size(ts(12)).text_color(t.foreground).child(selectable(`${id}-c${i}`, st.cmd)))
           .child(this.copyButton(t, `${id}-${i}`, st.cmd)))));
   }
 
@@ -194,30 +196,30 @@ export default class SkillTree extends View {
     const d = this.details;
     const name = d?.name ?? this.info.plugin ?? this.info.skill.display;
     const header = h_flex().h(44).px(14).gap(8).items_center().flex_none().border_b(1).border_color(t.border)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child(name))
-      .when(!!d?.kind, (el) => el.child(div().px(8).h(20).flex().items_center().rounded(10).text_size(11)
+      .child(div().text_size(ts(14)).font_semibold().text_color(t.foreground).child(name))
+      .when(!!d?.kind, (el) => el.child(div().px(8).h(20).flex().items_center().rounded(10).text_size(ts(11))
         .bg(t.raised).border(1).border_color(t.border).text_color(t.muted).child(d.kind)))
       .child(div().flex_1())
       .child(div().id("info-close").px(6).text_color(t.dim).cursor_pointer().tooltip("Close (Esc)")
         .hover((s) => s.text_color(t.foreground)).on_click(() => closeOverlay(props().overlay)).child("✕"));
-    if (!d) return v_flex().size_full().child(header).child(div().p(16).text_size(12.5).text_color(t.dim).child("Loading…"));
-    if (d.error) return v_flex().size_full().child(header).child(div().p(16).text_size(12.5).text_color(t.muted).child(d.error));
+    if (!d) return v_flex().size_full().child(header).child(div().p(16).text_size(ts(12.5)).text_color(t.dim).child("Loading…"));
+    if (d.error) return v_flex().size_full().child(header).child(div().p(16).text_size(ts(12.5)).text_color(t.muted).child(d.error));
     const mono = settings().font_family ?? "JetBrains Mono";
     const body = v_flex().id("info-body").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(14).gap(18)
-      .child(div().text_size(12.5).text_color(t.muted).child(selectable("info-scope", d.scope)))
+      .child(div().text_size(ts(12.5)).text_color(t.muted).child(selectable("info-scope", d.scope)))
       .child(this.section(t, "Description",
-        div().text_size(12.5).line_height("19px").text_color(t.foreground).child(selectable("info-desc", d.description || "No description."))))
+        div().text_size(ts(12.5)).line_height("19px").text_color(t.foreground).child(selectable("info-desc", d.description || "No description."))))
       .child(this.section(t, "Source", ...d.source.map(([k, v], i) => h_flex().gap(10).items_start()
-        .child(div().w(96).flex_none().text_size(12).text_color(t.dim).child(k))
-        .child(div().flex_1().min_w(0).text_size(12.5).text_color(t.foreground).child(selectable(`info-src-${i}`, v))))))
+        .child(div().w(96).flex_none().text_size(ts(12)).text_color(t.dim).child(k))
+        .child(div().flex_1().min_w(0).text_size(ts(12.5)).text_color(t.foreground).child(selectable(`info-src-${i}`, v))))))
       .when(!!d.path, (el) => el.child(this.section(t, "On disk",
-        div().font_family(mono).text_size(12).text_color(t.foreground).child(selectable("info-path", d.path)),
+        div().font_family(mono).text_size(ts(12)).text_color(t.foreground).child(selectable("info-path", d.path)),
         h_flex().gap(6)
           .child(this.smallButton(t, "info-reveal", "Reveal in Finder", d.path, () => reveal(d.path)))
           .child(this.copyButton(t, "path", d.path)))))
       .when(!!d.contents?.length, (el) => el.child(this.section(t, "Contains", ...d.contents.map(([k, v], i) => h_flex().gap(10)
-        .child(div().w(96).flex_none().text_size(12).text_color(t.dim).child(k))
-        .child(div().flex_1().text_size(12.5).text_color(t.foreground).child(selectable(`info-has-${i}`, v)))))))
+        .child(div().w(96).flex_none().text_size(ts(12)).text_color(t.dim).child(k))
+        .child(div().flex_1().text_size(ts(12.5)).text_color(t.foreground).child(selectable(`info-has-${i}`, v)))))))
       .child(this.section(t, "Update", ...this.steps(t, "up", d.update)))
       .child(this.section(t, "Remove", ...this.steps(t, "rm", d.remove)));
     return v_flex().size_full().min_h(0).child(header).child(body);
@@ -229,9 +231,9 @@ export default class SkillTree extends View {
     return h_flex().id(`g-${g.id}`).h(30).pl(8 + depth * 16).pr(8).gap(6).items_center().rounded(5)
       .cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click(() => setShared(OPEN_KEY, toggleId(openIds(), g.id)))
-      .child(div().w(10).text_size(10).text_color(t.dim).child(open ? "▾" : "▸"))
-      .child(div().text_size(13.5).font_semibold().text_color(mix(t.foreground, t.muted, 0.7)).child(g.label))
-      .child(div().text_size(11.5).text_color(t.dim).child(String(n)))
+      .child(div().w(10).text_size(ts(10)).text_color(t.dim).child(open ? "▾" : "▸"))
+      .child(div().text_size(ts(13.5)).font_semibold().text_color(mix(t.foreground, t.muted, 0.7)).child(g.label))
+      .child(div().text_size(ts(11.5)).text_color(t.dim).child(String(n)))
       .child(div().flex_1())
       .when(g.id.startsWith("plugin:"), (el) => el.child(this.infoButton(t, `info-${g.id}`, "About this plugin",
         () => openOverlay({ mod: "skill-tree", kind: "dialog", props: { info: { plugin: g.label } }, width: 520, height: 600 }))));
@@ -244,7 +246,7 @@ export default class SkillTree extends View {
   }
 
   infoButton(t, id, tip, onOpen) {
-    return div().id(id).flex_none().w(18).text_size(13).text_color(t.dim).cursor_pointer()
+    return div().id(id).flex_none().w(18).text_size(ts(13)).text_color(t.dim).cursor_pointer()
       .hover((st) => st.text_color(t.foreground)).tooltip(tip)
       .on_click((_e, cx) => { cx.stop_propagation?.(); onOpen(); })
       .child("ⓘ");
@@ -254,7 +256,7 @@ export default class SkillTree extends View {
     return h_flex().id(`s-${s.name}`).h(26).pl(26 + depth * 16).pr(8).gap(8).items_center().rounded(5)
       .cursor_pointer().hover((st) => st.bg(t.hover)).tooltip(s.description || s.name)
       .on_click(() => this.openInfo(s))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(s.display))
+      .child(div().flex_1().min_w(0).truncate().text_size(ts(12.5)).text_color(t.foreground).child(s.display))
       .child(this.infoButton(t, `info-${s.name}`, "About this skill", () => this.openInfo(s)));
   }
 
@@ -272,25 +274,25 @@ export default class SkillTree extends View {
   renderDialog(t, cx) {
     const total = this.tree && !this.tree.error ? countSkills(this.tree.groups) : null;
     const header = h_flex().h(44).px(14).gap(8).items_center().flex_none().border_b(1).border_color(t.border)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Skills"))
-      .child(div().text_size(12).text_color(t.dim).child(total == null ? "" : String(total)))
+      .child(div().text_size(ts(14)).font_semibold().text_color(t.foreground).child("Skills"))
+      .child(div().text_size(ts(12)).text_color(t.dim).child(total == null ? "" : String(total)))
       .child(div().flex_1())
       .child(div().id("skills-reload").px(6).text_color(t.dim).cursor_pointer().tooltip("Reload")
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.reload(cx, this.sel)).child("↻"))
       .child(div().id("skills-close").px(6).text_color(t.dim).cursor_pointer().tooltip("Close (Esc)")
         .hover((s) => s.text_color(t.foreground)).on_click(() => closeOverlay(props().overlay)).child("✕"));
     const picker = h_flex().px(14).py(8).gap(10).items_center().flex_none().border_b(1).border_color(t.border)
-      .child(div().text_size(12).text_color(t.dim).child("Agent"))
+      .child(div().text_size(ts(12)).text_color(t.dim).child("Agent"))
       .child(this.picker(t))
       .child(div().flex_1())
-      .child(div().text_size(11.5).text_color(t.dim).child(`${this.entries.length} agents`));
+      .child(div().text_size(ts(11.5)).text_color(t.dim).child(`${this.entries.length} agents`));
     let body;
     if (this.loading && !this.tree) {
-      body = div().p(16).text_size(12.5).text_color(t.dim).child("Loading…");
+      body = div().p(16).text_size(ts(12.5)).text_color(t.dim).child("Loading…");
     } else if (this.tree?.error) {
       body = v_flex().p(16).gap(10)
-        .child(div().text_size(12.5).text_color(t.muted).child(this.tree.error))
-        .child(div().id("show-global").w_auto().text_size(12.5).text_color(t.accent).cursor_pointer()
+        .child(div().text_size(ts(12.5)).text_color(t.muted).child(this.tree.error))
+        .child(div().id("show-global").w_auto().text_size(ts(12.5)).text_color(t.accent).cursor_pointer()
           .on_click((_e, cx) => this.reload(cx, GLOBAL)).child("Show Global"));
     } else {
       body = v_flex().id("skills-body").flex_1().min_h(0).overflow_y_scrollbar().px(6).py(6)

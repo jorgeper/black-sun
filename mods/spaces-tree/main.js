@@ -18,11 +18,13 @@
 // and as a small card that follows the pointer.
 
 import { View, div, svg, image } from "gpui-kit";
+import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand, notify, knownAgents } from "herdr";
+import { openSettings } from "./open-settings.js";
 import { syncTargets, shortTitle, rowLabel, nameable, nameOptions, kebab, NEW } from "./names.js";
 import { autoName, shortenTitle } from "./autoname.js";
-import { duration, track } from "./times.js";
+import { duration, track, ageColor, mix } from "./times.js";
 import { layers, glowing, wash } from "./fade.js";
 import { mode as numberMode, numbers, go } from "./numbers.js";
 import { KEY as EMPTY, step as emptyStep, placeholderTabs, counts as ownTabs, emptied } from "./empty.js";
@@ -49,9 +51,17 @@ function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 // black-sun's highlight color (black-sun-settings, "Highlight color"): what marks the focused one.
+// null when it is None (black-sun-settings): no highlight color, plain borders, the neutral tint.
 function highlight() {
   const c = shared("black-sun.settings")?.highlight;
+  if (c === null) return null;
   return /^#[0-9a-f]{6}$/i.test(c) ? c : "#8b7cf6";
+}
+
+// black-sun's accent (black-sun-settings, "Accent color"): the selected space's name; null for none.
+function accent() {
+  const c = shared("black-sun.settings")?.accent;
+  return /^#[0-9a-f]{6}$/i.test(c) ? c : null;
 }
 
 // The selected space's background: the theme's "selected", most of the way back to the sidebar's
@@ -102,7 +112,7 @@ const FINISHED = [...Array(14).fill("✓"), "✦", "✧", "✦"];
 function agentStatus(t, status) {
   const mark = STATUS_MARK[status];
   const color = status === "working" ? t.working : status === "blocked" ? t.blocked : status === "done" ? (t.done ?? t.dim) : (t.idle ?? t.dim);
-  const el = div().w(18).flex_none().flex().items_center().justify_center().text_size(status === "idle" ? 12 : 16).font_bold().text_color(color);
+  const el = div().w(18).flex_none().flex().items_center().justify_center().text_size(ts(status === "idle" ? 12 : 16)).font_bold().text_color(color);
   return status === "working" ? el.frames(WORKING, 90) : status === "blocked" ? el.frames(WAITING, 140) : status === "done" ? el.frames(FINISHED, 160) : el.child(mark ?? "");
 }
 
@@ -534,7 +544,7 @@ export default class Spaces extends View {
     const tag = tagOf(this.tags ?? tagState(shared(TAGS)), a.space)?.color ?? null;
     const opts = shared("black-sun.settings");
     const from = here && opts?.fade === true ? tag : null;
-    const behind = layers({ focused: here, tag, highlight: hl, status: a.status, opts });
+    const behind = layers({ focused: here, tag, highlight: hl ?? t.muted, status: a.status, opts });
     const index = this.numbers?.get(a.tab);
     const since = this.changed?.[a.address]?.at;
     return h_flex()
@@ -546,10 +556,10 @@ export default class Spaces extends View {
       .flex_none()
       .gap(8)
       .items_center()
-      .text_size(12.5)
+      .text_size(ts(12.5))
       // The focused one: tinted in the highlight color, flat (or, with gradients on, fading into it).
       .relative()
-      .when(here && !from, (el) => el.bg(hl + "38"))
+      .when(here && !from, (el) => el.bg(hl ? hl + "38" : t.selected))
       .children(behind.map((l) => {
         const el = h_flex().absolute().left(0).right(0).top(0).bottom(0)
           .children(l.slices.map((x) => div().flex_basis(0).flex_grow(x.grow).min_w(0).h_full().bg(x.color)));
@@ -569,12 +579,14 @@ export default class Spaces extends View {
       })
       .on_mouse_down("right", () => openOverlay({ mod: "sidebar-menu", kind: "popup", width: 230, height: 230,
         props: { kind: "agent", target: { terminal: a.address, tab: a.tab, pane: a.pane } } }))
-      .child(div().w(10).flex_none().text_size(11.5).text_right().text_color(t.muted).child(index && index <= 9 ? String(index) : ""))
+      .child(div().w(10).flex_none().text_size(ts(11.5)).text_right().text_color(t.muted).child(index && index <= 9 ? String(index) : ""))
       .when(Boolean(pic), (el) => el.child(pic))
       // The name: a long one is cut short, so the time and the status at the right always show.
-      .child(div().flex_shrink(1).min_w(0).truncate().text_color(idle ? t.muted : t.foreground).child(this.labels.get(a.address)))
+      // The name fades with age as its time does (times.js): full while it works, needs you or has
+      // the keyboard; done and idle ones from the text color down to dim by a day.
+      .child(div().flex_shrink(1).min_w(0).truncate().text_color(this.nameColor(t, a, here, since, idle)).child(this.labels.get(a.address)))
       .child(div().flex_1().min_w(0))
-      .when(a.address.includes("/"), (el) => el.child(div().flex_none().text_size(10).text_color(t.dim).child(a.address.split("/")[0])))
+      .when(a.address.includes("/"), (el) => el.child(div().flex_none().text_size(ts(10)).text_color(t.dim).child(a.address.split("/")[0])))
       .when(beside, (el) => el.child(svg("mods/side-by-side/grid.svg").size(11).flex_none().text_color(t.accent)))
       // The row's right end holds one thing, flush with the edge: what the agent is doing, as its
       // status character, when it has one (working, done, waiting for you); else how long it has
@@ -582,7 +594,18 @@ export default class Spaces extends View {
       .child(this.naming?.has(a.address)
         ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.accent).spin(900)
         : !glowing(opts) && STATUS_MARK[a.status] ? agentStatus(t, a.status).justify_end()
-        : div().flex_none().min_w(18).text_right().text_size(10).text_color(t.dim).child(since ? duration(Date.now() - since) : ""));
+        : div().flex_none().min_w(18).text_right().text_size(ts(10))
+          // Newer times brighter: from near the names' color down to dim by a day (times.js).
+          .text_color(since ? ageColor(Date.now() - since, mix(t.dim, t.background, 0.35), mix(t.dim, t.foreground, 0.85)) : t.dim).child(since ? duration(Date.now() - since) : ""));
+  }
+
+  // An agent row's name color: full while it is working, needs you or has the keyboard; else by
+  // how long it has rested (fresh: the text color; a day: dim). A row with no time yet keeps the
+  // old look (idle ones muted).
+  nameColor(t, a, here, since, idle) {
+    if (here || a.status === "working" || a.status === "blocked") return t.foreground;
+    if (!since) return idle ? t.muted : t.foreground;
+    return ageColor(Date.now() - since, t.dim, t.foreground);
   }
 
   // A folded space's mark: what its most urgent agent is doing, since their rows are hidden.
@@ -730,8 +753,9 @@ export default class Spaces extends View {
           if (next?.id !== this.drop?.id || next?.after !== this.drop?.after) { this.drop = next; cx.notify(); }
         })
         // As thick as a card's border when it is the one; else thin, with the same room around.
-        .when(mine, (el) => el.border(2).border_color(highlight()))
-        .when(!mine, (el) => el.border(1).border_color(t.border).p(1))
+        // With no highlight (None) the selected space's box has the plain border too.
+        .when(mine && !!highlight(), (el) => el.border(2).border_color(highlight()))
+        .when(!(mine && highlight()), (el) => el.border(1).border_color(t.border).p(1))
         .child(this.row(r, t, list))
         .when(open && list.length > 0, (el) => el.child(v_flex().p(6).gap(5).children(list.map((a) => this.agentRow(a, r.tree, t)))));
       if (this.drop?.id !== r.w.id) return [box];
@@ -743,7 +767,7 @@ export default class Spaces extends View {
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
+    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(ts(12)).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.flatMap(draw);
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -756,7 +780,7 @@ export default class Spaces extends View {
       const folded = this.folded.has(m);
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(ts(11)).text_color(t.dim)
         // Room above every computer after the first, and a little under its name.
         .when(!collapsed, el => el.mb(4).when(Boolean(m), (x) => x.mt(16)))
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
@@ -783,7 +807,7 @@ export default class Spaces extends View {
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
-        .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+        .text_size(ts(12)).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
@@ -792,11 +816,11 @@ export default class Spaces extends View {
       if (!collapsed && rebuilt) return [head];
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
+        .child(div().text_size(ts(11)).text_color(t.blocked).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(11).text_color(t.muted).child(login))
+          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(ts(11)).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
-            .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
+            .text_size(ts(11)).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
       return [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.flatMap(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
@@ -818,7 +842,7 @@ export default class Spaces extends View {
       .gap(5)
       .justify_end()
       .items_center()
-      .text_size(11.5)
+      .text_size(ts(11.5))
       .text_color(pen ? pen + "b3" : t.dim)
       .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(pen ?? t.ansi2).child(`\u2191${g.ahead}`)))
@@ -884,8 +908,9 @@ export default class Spaces extends View {
           // The name, then how many terminals and agents it has when more than one ("temp-1 2"): the
           // number is the size of the row numbers, and sits on the name's baseline.
           .child(h_flex().flex_shrink(0).gap(6).items_baseline()
-            .child(div().flex_shrink(0).max_w(150).truncate().text_color(pen ?? t.foreground).child(w.name))
-            .when(list.length > 1, (el) => el.child(div().flex_none().text_size(11.5).text_color(pen ? pen + "b3" : t.dim).child(String(list.length)))))
+            // The selected space's name in the accent, when there is one (a row filled with its tag keeps its ink).
+            .child(div().flex_shrink(0).max_w(150).truncate().text_color(pen ?? (on && accent() ? accent() : t.foreground)).child(w.name))
+            .when(list.length > 1, (el) => el.child(div().flex_none().text_size(ts(11.5)).text_color(pen ? pen + "b3" : t.dim).child(String(list.length)))))
           .child(g ? this.gitTail(g, tree, w.name, t, pen) : div().flex_1())
           // No buttons on the row: removing the space and adding to it are in its right-click menu.
           // Folded (by a double-click on the row), it shows what its most urgent agent is doing.
@@ -916,7 +941,7 @@ export default class Spaces extends View {
   // The dragged space, following the pointer.
   ghost(t) {
     return h_flex().absolute().left(this.at.x + 12).top(this.at.y + 10).h(32).max_w(220).px(10).gap(8).items_center()
-      .border(1).border_color(t.accent).bg(t.raised).shadow_lg().text_size(12.8)
+      .border(1).border_color(t.accent).bg(t.raised).shadow_lg().text_size(ts(12.8))
       .children(this.carried(t));
   }
 
@@ -1008,7 +1033,7 @@ export default class Spaces extends View {
     // Fold all: every space with something under its row (with the add row on, that is every space).
     const withAgents = sp.filter((s) => this.byspace.has(s.id)).map((s) => s.id);
     const anyOpen = withAgents.some((id) => !this.closed.has(id));
-    return v_flex().id("spaces-root").relative().size_full().min_h(0).bg(t.chrome).text_size(13)
+    return v_flex().id("spaces-root").relative().size_full().min_h(0).bg(t.chrome).text_size(ts(13))
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       // A pressed space becomes a dragged one once the pointer has moved far enough; from then
       // on its card follows the pointer. With a zoomed window the pointer isn't reported in the
@@ -1025,7 +1050,7 @@ export default class Spaces extends View {
       // Let go anywhere in the sidebar: dropped where the slot shows. Gone from it: not dragged any more.
       .on_mouse_up("left", (_e, cx) => { this.endDrag(true); cx.notify(); })
       .on_hover((hovered, cx) => { if (!hovered && this.pressed !== null) { this.endDrag(false); cx.notify(); } })
-      .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
+      .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(ts(11.5)).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child(inStack() ? viewSwitch(t, "spaces", false) : "Spaces"))
         .when(collapsed && inStack(), el => el.child(viewSwitch(t, "spaces", true)))
@@ -1035,10 +1060,10 @@ export default class Spaces extends View {
           .hover(s => s.bg(t.hover).text_color(t.foreground))
           .tooltip("black-sun settings")
           .on_click(() => {
-            // A window: it can be dragged, and opens where and as big as it was left (its size is a setting).
+            // A window: it can be dragged, opens centered and as big as it was left (its size is a
+            // setting), fitted to the Herdr window (open-settings.js).
             const size = shared("black-sun.settings")?.windowSize;
-            const [width, height] = Array.isArray(size) && size[0] > 0 && size[1] > 0 ? size : [640, 760];
-            openOverlay({ mod: "black-sun-settings", kind: "window", key: "black-sun-settings", width, height });
+            openSettings(Array.isArray(size) && size[0] > 0 && size[1] > 0 ? size : [640, 760]);
           })
           .child(svg("mods/workspace-chrome/settings.svg").size(13))))
         // + starts a new space: the "new" dialog asks what with, a terminal or an agent.

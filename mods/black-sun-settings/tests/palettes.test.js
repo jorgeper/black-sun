@@ -4,20 +4,20 @@ import assert from "node:assert/strict";
 import { THEMES } from "../themes.js";
 import { SIZE, BUILTIN, THEME_PALETTE, forTheme, themesOf, selectBuiltin, normalize, paletteName, current, select, duplicate, remove, rename, setColor, restore, nearest, toHsv, fromHsv } from "../palettes.js";
 
-test("the built-in palettes: twenty, each with SIZE colors, no color twice in one, ids and names all different", () => {
-  assert.equal(BUILTIN.length, 20);
+test("the built-in palettes: twenty-one, each with SIZE colors, no color twice in one, ids and names all different", () => {
+  assert.equal(BUILTIN.length, 21);
   for (const p of BUILTIN) {
     assert.equal(p.colors.length, SIZE, p.name);
     assert.ok(p.colors.every((c) => /^#[0-9a-f]{6}$/.test(c)), p.name);
     assert.equal(new Set(p.colors).size, SIZE, p.name);
   }
-  assert.equal(new Set(BUILTIN.map((p) => p.id)).size, 20);
-  assert.equal(new Set(BUILTIN.map((p) => p.name)).size, 20);
+  assert.equal(new Set(BUILTIN.map((p) => p.id)).size, 21);
+  assert.equal(new Set(BUILTIN.map((p) => p.name)).size, 21);
 });
 
 test("normalize: nothing saved is the built-in palettes, the first selected; bad parts are fixed", () => {
   const s = normalize(undefined);
-  assert.deepEqual([s.current, s.palettes.length, current(s).name], ["b1", 20, "Black Sun"]);
+  assert.deepEqual([s.current, s.palettes.length, current(s).name], ["b1", 21, "Black Sun"]);
   s.palettes[0].colors[0] = "#000000"; // a copy: the built-in ones stay as they are
   assert.equal(BUILTIN[0].colors[0], "#5b8def");
   const t = normalize({ current: "gone", known: BUILTIN.map((p) => p.id), palettes: [{ id: "p1", name: 5, colors: ["#ABCDEF", "red"] }, { id: "p1" }, { name: "no id" }, null] });
@@ -41,7 +41,7 @@ test("select, duplicate, rename, setColor, remove", () => {
   assert.equal(setColor(s, "p1", SIZE, "#112233"), s);
   // Removing the selected one selects the one before it; the last one can't go.
   s = remove(s, "p1");
-  assert.deepEqual([s.current, s.palettes.length], ["b3", 20]);
+  assert.deepEqual([s.current, s.palettes.length], ["b3", 21]);
   assert.equal(remove(s, "b1").current, "b3");
   const one = { current: "b1", palettes: [normalize(null).palettes[0]] };
   assert.equal(remove(one, "b1"), one);
@@ -106,4 +106,18 @@ test("selectBuiltin: a theme's palette selected, back after the built-in ones if
   assert.deepEqual(r.palettes.find((p) => p.id === "b18").colors, BUILTIN[17].colors);
   assert.equal(r.palettes.at(-1).id, "b18");
   assert.equal(selectBuiltin(s, "nope"), s);
+});
+
+test("Black Sun TUI's palette: the terminal's own colors, a grey in the highlight's usual place", () => {
+  assert.equal(forTheme("tui"), "b21");
+  const p = BUILTIN.find((x) => x.id === "b21");
+  assert.equal(p.name, "Black Sun TUI");
+  // Slot 11 is a grey as in Black Sun's palette, so a grey highlight stays grey.
+  assert.equal(p.colors[11], "#818793");
+  assert.equal(p.colors[7], "#b5a2ce");
+  // Every color is one of the terminal's own (graphite's ANSI colors): both yellows, no blends.
+  const ansi = ["#dc8c95", "#a6bd91", "#d8be87", "#96b2d7", "#b5a2ce", "#8cbdc3", "#818793",
+    "#f0a5ad", "#bad5a2", "#ead2a1", "#b0cbef", "#cbb7e6", "#a4d5db"];
+  for (const c of p.colors) assert.ok(ansi.includes(c), c);
+  assert.ok(p.colors.includes("#d8be87") && p.colors.includes("#ead2a1"));
 });

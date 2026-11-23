@@ -15,6 +15,7 @@
 // The grid view bar opens the agent menu for its tabs too (plain terminals included).
 // ↑/↓ move, Enter runs, Esc closes. Hints show the keys bound in keys.json.
 import { View, div, svg, image } from "gpui-kit";
+import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, agents, panes, spaces, shared, setShared } from "herdr";
 import { spaceItems, besideItems, besideWith } from "./model.js";
@@ -145,7 +146,7 @@ export default class SidebarMenu extends View {
       .min_h(0)
       .p(5)
       .bg(t.popover)
-      .text_size(12.8)
+      .text_size(ts(12.8))
       .on_key_down((e, cx) => {
         if (e.key === "down") step(1);
         else if (e.key === "up") step(-1);
@@ -155,7 +156,7 @@ export default class SidebarMenu extends View {
         cx.notify();
       })
       .children(list.map((it, i) => it.header
-        ? div().px(9).pt(6).pb(4).text_size(11).text_color(t.dim).child(it.header)
+        ? div().px(9).pt(6).pb(4).text_size(ts(11)).text_color(t.dim).child(it.header)
         : v_flex()
           .when(!!it.gap, (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))
           .child(h_flex()
@@ -173,6 +174,6 @@ export default class SidebarMenu extends View {
             .on_click(() => this.choose(it))
             .child(itemIcon(it, t))
             .child(div().flex_1().child(it.label))
-            .child(div().text_size(11).text_color(t.dim).child(it.key)))));
+            .child(div().text_size(ts(11)).text_color(t.dim).child(it.key)))));
   }
 }

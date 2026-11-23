@@ -5,12 +5,12 @@ import { DEFAULTS, normalize, resized, HOTKEYS, NUMBER_KEYS, numberKeyState, hot
 
 test("normalize fills defaults and keeps only sane values", () => {
   assert.deepEqual(normalize(undefined), DEFAULTS);
-  assert.deepEqual(DEFAULTS, { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, windowSize: [640, 760] });
+  assert.deepEqual(DEFAULTS, { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, accent: null, accentSlot: null, windowSize: [640, 760] });
   assert.equal(normalize({ tagSquares: true }).tagSquares, true);
   assert.equal("emptyAdd" in normalize({ emptyAdd: false }), false);
   assert.equal(normalize({ gridTitles: "cards" }).gridTitles, "cards");
   assert.equal(normalize({ gridTitles: "windows" }).gridTitles, "tabs");
-  const set = { sync: false, rowWords: 7, tabWords: 2, haiku: false, usageMinutes: 15, highlight: "#5b8def", highlightSlot: 0, terminals: false, keepSpaces: false, numbers: "local", wash: true, fade: false, glow: false, pulse: false, gridTitles: "cards", tagSquares: true, windowSize: [900, 960] };
+  const set = { sync: false, rowWords: 7, tabWords: 2, haiku: false, usageMinutes: 15, highlight: "#5b8def", highlightSlot: 0, terminals: false, keepSpaces: false, numbers: "local", wash: true, fade: false, glow: false, pulse: false, gridTitles: "cards", tagSquares: true, accent: "#d8be87", accentSlot: 3, windowSize: [900, 960] };
   assert.deepEqual(normalize({ ...set, highlight: "#5B8DEF" }), set);
   // Out of range or the wrong type: clamped or the default.
   assert.deepEqual(normalize({ sync: "no", rowWords: 40, tabWords: 0, haiku: 1, usageMinutes: 7, highlight: "purple", highlightSlot: -2, fade: "yes", windowSize: [1, 2] }),
@@ -124,4 +124,22 @@ test("applyYolo refuses a programs.json that isn't JSON", async () => {
   const { applyYolo, yoloState } = await import("../model.js");
   assert.throws(() => applyYolo("{ nope", true), /programs\.json/);
   assert.equal(yoloState("{ nope"), null);
+});
+
+test("normalize: the accent is a palette color by its slot, or null (none)", () => {
+  assert.deepEqual([normalize({}).accent, normalize({}).accentSlot], [null, null]);
+  assert.deepEqual([normalize({ accent: "#D8BE87", accentSlot: 3 }).accent, normalize({ accent: "#D8BE87", accentSlot: 3 }).accentSlot], ["#d8be87", 3]);
+  // Half a choice, or a bad one, is no choice: no accent.
+  for (const bad of [{ accent: "yellow", accentSlot: 3 }, { accent: "#d8be87" }, { accentSlot: 3 }, { accent: "#d8be87", accentSlot: -1 }]) {
+    const n = normalize(bad);
+    assert.deepEqual([n.accent, n.accentSlot], [null, null], JSON.stringify(bad));
+  }
+});
+
+test("normalize: a highlight of None is kept (both null); a missing one is the default", () => {
+  const none = normalize({ highlight: null, highlightSlot: null });
+  assert.deepEqual([none.highlight, none.highlightSlot], [null, null]);
+  assert.deepEqual([normalize({}).highlight, normalize({}).highlightSlot], [DEFAULTS.highlight, DEFAULTS.highlightSlot]);
+  // A bad color is not None: the default.
+  assert.equal(normalize({ highlight: "purple", highlightSlot: null }).highlight, DEFAULTS.highlight);
 });

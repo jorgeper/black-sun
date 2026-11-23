@@ -1,7 +1,7 @@
 // Run: node --test mods/side-by-side/tests/*.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalize, leaves, simplify, prune, flat, has, add, remove, setOn, inRow, isRow, SWITCH, place, nodeId, card, signature, arrange, find, depth, weights, geometry, hit, zones, landing, gapAt, resize, STRIP, terminals, entries } from "../model.js";
+import { normalize, leaves, simplify, prune, flat, has, add, remove, setOn, inRow, isRow, SWITCH, place, nodeId, card, signature, arrange, find, depth, weights, geometry, hit, zones, landing, gapAt, resize, STRIP, terminals, entries, leavesFor } from "../model.js";
 
 // A tree written short: R(...) a row, C(...) a column; ids n1, n2, ... outermost first, in reading order.
 const R = (...items) => ({ dir: "row", items });
@@ -391,4 +391,18 @@ test("arrange: cards without titles (titles shown as tabs) hold only the termina
   assert.equal(arrange(headed, s, live, "#8b7cf6", "t1"), null);
   assert.deepEqual(kids(arrange(headed, s, live, "#8b7cf6", "t1", false)), [["sbs-t1-term"], ["sbs-t2-term"]]);
   assert.deepEqual(card("t9", null, false).children.map((k) => k.id), ["sbs-t9-term"]);
+});
+
+test("leavesFor: the keyboard moving to a terminal not in the grid leaves the grid view, to show it", () => {
+  const s = { on: true, arrange: false, carry: null, root: { id: "n1", dir: "row", items: ["a", "b"] } };
+  assert.equal(leavesFor(s, "a", "x"), true);
+  // Within the grid, or not moving (the grid just turned on, its first card not focused yet): stays.
+  assert.equal(leavesFor(s, "a", "b"), false);
+  assert.equal(leavesFor(s, "x", "x"), false);
+  assert.equal(leavesFor(s, null, "x"), false);
+  // No terminal (an empty tab), the grid off, or arranging/dragging: stays as it is.
+  assert.equal(leavesFor(s, "a", null), false);
+  assert.equal(leavesFor({ ...s, on: false }, "a", "x"), false);
+  assert.equal(leavesFor({ ...s, arrange: "edit" }, "a", "x"), false);
+  assert.equal(leavesFor({ ...s, carry: "x" }, "a", "x"), false);
 });

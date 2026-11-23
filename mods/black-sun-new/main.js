@@ -10,6 +10,7 @@
 // Opened by spaces-tree (its `create` command, and those buttons). The folders picked are kept in
 // shared "black-sun.folders" = { <machine or "">: [folder, ...] }, newest first.
 import { View, div, svg, image } from "gpui-kit";
+import { ts } from "./textsize.js";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { theme, spaces, panes, focused, window, knownAgents, run, exec, closeOverlay, props, shared, setShared } from "herdr";
 import { choices, byKey, moved, command, recents, remember, pretty, places, picked, tempName, spaceName, typing, ROW, CHROME } from "./model.js";
@@ -112,13 +113,13 @@ export default class BlackSunNew extends View {
   // The third step: the new space's name.
   renderName(t) {
     const where = this.folder ? pretty(this.folder) : null;
-    return v_flex().id("bs-new").size_full().text_size(13)
+    return v_flex().id("bs-new").size_full().text_size(ts(13))
       .on_key_down((e, cx) => { if (e.key === "escape") { closeOverlay(props()?.overlay); cx.stop_propagation(); } })
       .child(v_flex().w_full().flex_none().p(8).bg(t.popover).border(1).border_color(t.border).rounded(10).shadow_lg().overflow_hidden()
-        .child(div().flex_none().px(10).pt(6).pb(8).text_size(12).text_color(t.dim).truncate()
+        .child(div().flex_none().px(10).pt(6).pb(8).text_size(ts(12)).text_color(t.dim).truncate()
           .child(`${this.choice.name}${where ? ` in ${where.name}` : ""}: name the space`))
-        .child(div().px(10).child(Input.new(this.input).h(34).px(10).rounded(8).border_1().border_color(t.accent).bg(t.background).text_size(13).text_color(t.foreground)))
-        .child(div().flex_none().px(10).pt(10).pb(4).text_size(11).text_color(t.dim).truncate().child(`Enter to create · leave it empty for ${this.offered}`)));
+        .child(div().px(10).child(Input.new(this.input).h(34).px(10).rounded(8).border_1().border_color(t.accent).bg(t.background).text_size(ts(13)).text_color(t.foreground)))
+        .child(div().flex_none().px(10).pt(10).pb(4).text_size(ts(11)).text_color(t.dim).truncate().child(`Enter to create · leave it empty for ${this.offered}`)));
   }
 
   render() {
@@ -129,7 +130,7 @@ export default class BlackSunNew extends View {
     const at = Math.max(0, Math.min(this.at, list.length - 1));
     const pick = (x, cx) => (second ? this.place(x, cx) : this.choose(x));
     const number = (i) => h_flex().size(20).flex_none().rounded(5).border(1).border_color(t.border).items_center().justify_center()
-      .text_size(11.5).text_color(t.muted).child(i < 9 ? String(i + 1) : "");
+      .text_size(ts(11.5)).text_color(t.muted).child(i < 9 ? String(i + 1) : "");
     const icon = (x) => (second ? svg(x.choose ? FOLDER_PLUS : FOLDER).size(14).flex_none().text_color(t.muted)
       : x.terminal ? svg("icons/shell.svg").size(14).flex_none()
       : !x.icon ? div().w(14).flex_none()
@@ -138,7 +139,7 @@ export default class BlackSunNew extends View {
       if (!second) return [div().flex_1().min_w(0).truncate().child(x.name)];
       if (x.choose) return [div().flex_1().min_w(0).truncate().child(this.picking ? "Choosing in Finder…" : "Choose another folder…")];
       const p = pretty(x.folder);
-      return [div().flex_shrink(0).max_w(170).truncate().child(p.name), div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(p.parent)];
+      return [div().flex_shrink(0).max_w(170).truncate().child(p.name), div().flex_1().min_w(0).truncate().text_size(ts(11.5)).text_color(t.dim).child(p.parent)];
     };
     const row = (x, i) => h_flex().id(`bs-new-${second ? "f" : "c"}-${i}`).h(ROW).flex_none().px(10).gap(10).items_center().rounded(7).cursor_pointer()
       .text_color(t.foreground).when(i === at, (el) => el.bg(t.selected)).when(i !== at, (el) => el.hover((s) => s.bg(t.hover)))
@@ -150,7 +151,7 @@ export default class BlackSunNew extends View {
       : second ? "Press a number, or ↑ ↓ and Enter · ← back" : "Press a number, or ↑ ↓ and Enter";
     // The dialog is opened as tall as its longer step, with no frame of Herdr's: this draws its
     // own, as tall as the rows it has now, at the top of that room.
-    return v_flex().id("bs-new").track_focus(this.handle).size_full().text_size(13)
+    return v_flex().id("bs-new").track_focus(this.handle).size_full().text_size(ts(13))
       .on_key_down((e, cx) => {
         if (e.modifiers?.control || e.modifiers?.platform || e.modifiers?.alt) return;
         if (e.key === "escape") { closeOverlay(props()?.overlay); return; }
@@ -161,8 +162,8 @@ export default class BlackSunNew extends View {
         if (x) { pick(x, cx); cx.notify(); }
       })
       .child(v_flex().w_full().h(CHROME + Math.min(9, Math.max(1, list.length)) * (ROW + 1)).flex_none().p(8).bg(t.popover).border(1).border_color(t.border).rounded(10).shadow_lg().overflow_hidden()
-        .child(div().flex_none().px(10).pt(6).pb(8).text_size(12).text_color(t.dim).truncate().child(title))
+        .child(div().flex_none().px(10).pt(6).pb(8).text_size(ts(12)).text_color(t.dim).truncate().child(title))
         .child(v_flex().id("bs-new-list").flex_1().min_h(0).gap(1).overflow_y_scrollbar().children(list.map(row)))
-        .child(div().flex_none().px(10).pt(8).pb(4).text_size(11).text_color(t.dim).truncate().child(hint)));
+        .child(div().flex_none().px(10).pt(8).pb(4).text_size(ts(11)).text_color(t.dim).truncate().child(hint)));
   }
 }

@@ -1,6 +1,7 @@
 // black-sun's brand bar at the top of the sidebar: Herdr's `workspace-chrome` with the layout's
-// own name and icon (sun.png: a black sun, its violet corona on a clear background) in place of Herdr's. No search button (⌘P opens search), which leaves the name more room; the sidebar toggle is as it was.
+// own name in place of Herdr's name and icon (no icon: the name alone). No search button (⌘P opens search), which leaves the name more room; the sidebar toggle is as it was.
 import { View, div, image, svg } from "gpui-kit";
+import { ts } from "./textsize.js";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, props, window, shared, setShared, updates, layout, settings } from "herdr";
 
@@ -21,20 +22,25 @@ const ART = [
   "▀▀  ▀▀▀ ▀ ▀ ▀▀▀ ▀ ▀ ▀▀▀ ▀▀▀ ▀ ▀",
 ];
 const COLS = Math.max(...ART.map((l) => l.length));
-const FROM = [0x70, 0x64, 0xce], TO = [0xea, 0x4c, 0x8c]; // from the sun's halo (sun.png) to hot pink
+const FROM = [0x70, 0x64, 0xce], TO = [0xea, 0x4c, 0x8c]; // violet to hot pink
+// Under Black Sun TUI (black-sun-settings' theme in the terminal's own colors) the name goes
+// from the terminal's violet to its pink instead (ANSI 5 to 1), as the rest of the window does.
+const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const ends = (t) => (settings()?.theme === "black-sun-tui" && t?.ansi5 && t?.ansi1 ? [rgbOf(t.ansi5), rgbOf(t.ansi1)] : [FROM, TO]);
 const hex = (n) => Math.round(n).toString(16).padStart(2, "0");
-const gradient = (f) => "#" + FROM.map((v, j) => hex(v + (TO[j] - v) * f)).join("");
+const gradient = ([from, to], f) => "#" + from.map((v, j) => hex(v + (to[j] - v) * f)).join("");
 // A monospace glyph is about 0.6em wide: the art is as big as the room left in the row allows,
 // and no taller than the bar. Line height 1, so one line's blocks meet the next's.
-function artName(font, room) {
-  // 0.8: a little smaller than the room allows, so the name doesn't outweigh the sun.
+function artName(font, room, t) {
+  const pair = ends(t);
+  // 0.8: a little smaller than the room allows, so the name sits calmly in the bar.
   const size = Math.max(4, 0.8 * Math.min(12, room / (COLS * 0.6), 40 / ART.length));
   const cell = size * 0.6;
-  // pt(4): the font's blocks sit high in their line, so this centers the name on the sun's disc.
+  // pt(4): the font's blocks sit high in their line, so this centers the name in the bar.
   return v_flex().flex_none().pt(4).font_family(font).text_size(size).line_height(`${size.toFixed(2)}px`)
     .children(ART.map((line) => h_flex().flex_none()
       .children([...line.padEnd(COLS)].map((ch, c) => div().w(cell).flex_none()
-        .text_color(gradient(c / (COLS - 1)))
+        .text_color(gradient(pair, c / (COLS - 1)))
         .child(ch === " " ? " " : ch)))));
 }
 
@@ -66,20 +72,20 @@ export default class WorkspaceChrome extends View {
         .on_click(action).child(svg(`mods/black-sun-brand/${icon}.svg`).size(14))
         .when(!collapsed, el => el.child(label));
       const ready = div().size(6).rounded_full().bg(t.accent);
-      return v_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).pt(4).pb(8).text_size(13)
+      return v_flex().size_full().bg(t.chrome).px(8).pt(4).pb(8).text_size(ts(13))
         .when(collapsed, el => el.px(0).items_center())
         .child(row("settings", "settings", "Settings", false, () => run("app.settings"))
           .when(Boolean(updates().app.ready), el => el.child(collapsed ? ready.absolute().top(5).right(6) : ready)))
         .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
     }
     const lights = window()?.platform === "macos" && !window()?.fullscreen && !collapsed;
-    // Room for the art: the sidebar less the padding, the sun, the toggle button and the gaps.
-    const room = (find(layout(), "sidebar")?.size?.px ?? 268) - (lights ? 76 : 14) - 10 - 30 - 6 - 26 - 4 - 4;
-    return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 14).pr(10).gap(4).items_center().text_size(13.5)
+    // Room for the art: the sidebar less the padding, the toggle button and the gaps.
+    const room = (find(layout(), "sidebar")?.size?.px ?? 268) - (lights ? 76 : 14) - 10 - 26 - 4 - 4;
+    return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 14).pr(10).gap(4).items_center().text_size(ts(13.5))
       .when(lights, el => el.pl(76))
-      .when(!collapsed, el => el.child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden().child(image("mods/black-sun-brand/sun.png").size(30).flex_none())
+      .when(!collapsed, el => el.child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden()
         // The layout's name, in the terminals' own font.
-        .child(artName(settings().font_family ?? "JetBrains Mono", room))))
+        .child(artName(settings().font_family ?? "JetBrains Mono", room, t))))
       // On the macOS rail the traffic lights fill the row; the agents list's » unfolds it.
       .when(!(collapsed && window()?.platform === "macos"), el => el.child(this.button("sidebar-toggle", svg("mods/black-sun-brand/sidebar.svg").size(15), toggleSidebar)));
   }
