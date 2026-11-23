@@ -19,18 +19,16 @@ It is a layout plus thirteen small mods. Installing it leaves your own layouts a
 
 ## What it looks like
 
-![The sidebar with four spaces, their agents and status glows, and the tab bar](assets/screens/sidebar-and-tabs.png)
+![The sidebar with four spaces, their agents and status marks, and the tab bar](assets/screens/sidebar-and-tabs.png)
 
-*Spaces as boxes with their agents and terminals. The focused agent is tinted in the highlight color; what each agent is doing shows at the right of its row.*
+*Spaces as boxes with their agents and terminals, each space's name in its tag's color. The focused agent is tinted in the highlight color; what each agent is doing shows at the right of its row.*
 
 | | |
 |---|---|
 | ![Grid view: four terminals from three spaces](assets/screens/grid-view.png) | ![Arranging the grid by dragging a tile](assets/screens/arrange.png) |
 | *Grid view: terminals from three spaces, one of them a full-height column.* | *Arrange: drag a tile; the see-through tile shows where it lands.* |
 | ![The settings window with color palettes and a color picker](assets/screens/settings-colors.png) | ![A space's right-click menu](assets/screens/space-menu.png) |
-| *Settings: palettes, the highlight color, gradients and the status glow.* | *A space's menu.* |
-
-The screenshots are from an earlier version: the sidebar, the space menu and the status marks have changed since.
+| *Settings: palettes, the highlight color, gradients and the status glow.* | *A space's menu, with the row of colors that tags it.* |
 
 ## Install
 
