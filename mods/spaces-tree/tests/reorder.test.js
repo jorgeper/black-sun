@@ -39,3 +39,12 @@ test("a space that isn't in the list can't be moved or dropped on", () => {
   assert.equal(landing(order, "x", "a", true), null);
   assert.equal(landing(order, "a", "x", true), null);
 });
+
+test("a row dropped in its own space moves its tab, 1-based for tab.move", async () => {
+  const { tabIndex } = await import("../reorder.js");
+  assert.equal(tabIndex(order, "a", "c", true), 3);
+  assert.equal(tabIndex(order, "d", "a", false), 1);
+  assert.equal(tabIndex(order, "b", "a", true), null);
+  assert.equal(tabIndex(order, "b", "b", false), null);
+  assert.equal(tabIndex(order, "x", "b", false), null);
+});

@@ -273,6 +273,14 @@
           "gap": 8
         },
         {
+          "id": "saver",
+          "type": "block",
+          "content": {
+            "mod": "black-sun-saver"
+          },
+          "hidden": true
+        },
+        {
           "id": "status",
           "type": "block",
           "content": {

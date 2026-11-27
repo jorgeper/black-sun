@@ -33,12 +33,34 @@ export const moved = (at, step, count) => (count > 0 ? (at + step + count) % cou
 // a new space that starts with it. folder: where it starts, or null for Herdr's own choice.
 // name: the new space's name, or null for Herdr's own; for an agent added to a space, its tab's
 // name, or null for NEW (which lasts until the agent says what it is doing).
-export function command(choice, space, folder = null, name = null) {
+// machine: the machine a new space is made on, or null/"" for this computer (a tab is on its
+// space's machine, so it never names one).
+export function command(choice, space, folder = null, name = null, machine = null) {
   if (!choice) return null;
   const at = folder ? { folder } : {};
   if (space) return ["tab.new", choice.terminal ? { space, ...at } : { name: name || NEW, space, argv: choice.run, ...at }];
   const named = name ? { name } : {};
-  return ["space.new", choice.terminal ? { ...named, ...at } : { ...named, tab: NEW, argv: choice.run, ...at }];
+  const on = machine ? { machine } : {};
+  return ["space.new", choice.terminal ? { ...named, ...at, ...on } : { ...named, tab: NEW, argv: choice.run, ...at, ...on }];
+}
+
+// The machines a new space can be made on, in the order their numbers go: this computer first,
+// then each other machine whose layout can be changed now (machines()' "ready"), once.
+// One row means there is nothing to ask.
+export function machineRows(list) {
+  const rows = [{ key: "", name: "This computer", machine: null }];
+  for (const m of Array.isArray(list) ? list : []) {
+    const name = m?.name;
+    if (typeof name !== "string" || !name || m.layout !== "ready" || rows.some((r) => r.key === name)) continue;
+    rows.push({ key: name, name, machine: name });
+  }
+  return rows;
+}
+
+// The row the machine step starts on: the machine used last ("" for this computer), else the first.
+export function startAt(rows, last) {
+  const i = rows.findIndex((r) => r.key === (last ?? ""));
+  return i < 0 ? 0 : i;
 }
 
 // The name offered for a new space, or for an agent added to one: "temp-<n>", n the smallest
@@ -90,13 +112,21 @@ export function pretty(folder) {
   return { name: short.slice(i + 1), parent: short.slice(0, i) || "/" };
 }
 
-// The second step's rows: each folder, then (when a picker can be shown: this computer) the row
-// that opens Finder to choose another.
-export function places(folders, picker) {
-  return [...folders.map((folder) => ({ key: folder, folder })), ...(picker ? [{ key: "choose", choose: true }] : [])];
+// The second step's rows: each folder, then the row for another one: Finder's picker (`picker`:
+// this computer, on a Mac), or a path typed in (`typed`: another machine, which has no picker).
+export function places(folders, picker, typed = false) {
+  return [...folders.map((folder) => ({ key: folder, folder })), ...(picker ? [{ key: "choose", choose: true }] : []), ...(typed ? [{ key: "type", type: true }] : [])];
 }
 
-// What the folder picker printed, as a folder: null when it was cancelled or printed nothing.
+// A path as typed, for RESOLVE: trimmed; nothing typed is the home folder.
+export const typedPath = (s) => String(s ?? "").trim() || "~";
+
+// Run as `sh -c RESOLVE sh <path>` on the machine the path is for: prints the folder it names
+// ("~" and "~/…" are that machine's home; a relative path starts where sh does, its home), and
+// fails when there is no such folder.
+export const RESOLVE = 'p="$1"; case "$p" in "~") p="$HOME";; "~/"*) p="$HOME/${p#"~/"}";; esac; cd -- "$p" 2>/dev/null && pwd';
+
+// What the folder picker (or RESOLVE) printed, as a folder: null when it was cancelled or printed nothing.
 export function picked(out) {
   return clean(String(out ?? "").trim());
 }

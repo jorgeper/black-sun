@@ -8,7 +8,9 @@
 // terminals into, or out of, the grid view), tags: <space> (the row of palette colors that
 // tags it; not an item to pick with the keys), or cmd + args (an app command).
 // beside: "all" when every terminal of the space is in the grid, "some" when not, null when it has none.
-export function spaceItems(git, space, keyOf, beside = null) {
+// archived: { count, shown } — the space's archived agents and terminals, and whether it shows
+// them; with any, an item shows or hides them (archive: <space>).
+export function spaceItems(git, space, keyOf, beside = null, archived = null) {
   return [
     { label: "New space", icon: "mods/workspace-chrome/plus.svg", create: true, key: keyOf("spaces-tree.create") },
     { label: "Add to space", icon: "icons/shell.svg", add: space, key: keyOf("spaces-tree.add") },
@@ -19,8 +21,20 @@ export function spaceItems(git, space, keyOf, beside = null) {
     ] : []),
     ...(git === "linked" ? [{ label: "Remove worktree", icon: "mods/workspace-chrome/git-branch.svg", worktree: { space, action: "remove" }, key: "" }] : []),
     ...(beside ? [{ label: beside === "all" ? "Remove from grid view" : "Add to grid view", icon: "mods/side-by-side/grid.svg", beside: true, key: "" }] : []),
+    ...(archived?.count ? [{ label: `${archived.shown ? "Hide" : "Show"} archived (${archived.count})`, icon: "mods/sidebar-menu/archive.svg", archive: space, key: "" }] : []),
     { tags: space },
     { label: "Remove", icon: "mods/workspace-chrome/x.svg", cmd: "space.close", args: { id: space }, key: keyOf("space.close"), gap: true },
+  ];
+}
+
+// A space's sort menu (the sort button on its row in spaces-tree): each item sorts the space's
+// agents and terminals once, by asking spaces-tree through shared "black-sun.sort" =
+// { space, by, at } (spaces-tree's sort.js has the orders). Items: { label, icon, sort, key }.
+export function sortItems(space) {
+  return [
+    { label: "Most recent activity", icon: "mods/workspace-chrome/clock.svg", sort: { space, by: "recent" }, key: "" },
+    { label: "Type", icon: "icons/agent.svg", sort: { space, by: "type" }, key: "" },
+    { label: "Type, then most recent", icon: "mods/spaces-tree/sort.svg", sort: { space, by: "type-recent" }, key: "" },
   ];
 }
 

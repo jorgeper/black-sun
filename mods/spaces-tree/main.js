@@ -10,10 +10,13 @@
 // While black-sun's grid view is on (shared "black-sun.sbs", the side-by-side mod), the
 // agents shown there are marked, their spaces are the selected ones, and a click on one focuses
 // it there. Dragging an agent or terminal row onto another space's box moves it there (move.js:
-// still running, as a new tab of that space); dragged out of the sidebar, it is picked up for
+// still running, as a new tab of that space); onto another row of its own space it moves its tab
+// there (reorder.js tabIndex, Herdr's tab.move); dragged out of the sidebar, it is picked up for
 // that mod's arrange view (state `carry`), which opens to take the drop.
 // A space stays when its last terminal is closed (empty.js; black-sun-settings "Spaces stay when empty").
 // Click to switch, right-click for its menu, drag to reorder; click an agent to focus it.
+// The sort button on a space's row (two or more rows under it) opens a menu (sidebar-menu, kind
+// "sort") that sorts its agents and terminals once, by recent activity, type, or both (sort.js).
 // A dragged space (reorder.js) is drawn faint where it was, as a slot in the accent color where a
 // drop would put it (above or below the box under the pointer, by which half the pointer is in),
 // and as a small card that follows the pointer.
@@ -21,7 +24,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, agents, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand, notify, knownAgents } from "herdr";
+import { spaces, machines, panes, agents, focused, run, checking, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand, notify, knownAgents } from "herdr";
 import { openSettings } from "./open-settings.js";
 import { syncTargets, shortTitle, rowLabel, nameable, nameOptions, kebab, NEW } from "./names.js";
 import { autoName, shortenTitle } from "./autoname.js";
@@ -29,8 +32,11 @@ import { duration, track, ageColor, mix } from "./times.js";
 import { layers, glowing, wash } from "./fade.js";
 import { mode as numberMode, numbers, go } from "./numbers.js";
 import { KEY as EMPTY, step as emptyStep, placeholderTabs, counts as ownTabs, emptied } from "./empty.js";
-import { DRAG, half, landing } from "./reorder.js";
-import { dropTarget, newTabId, labelArgs, parked, carryOver } from "./move.js";
+import { DRAG, half, landing, tabIndex } from "./reorder.js";
+import { dropTarget, newTabId, labelArgs, parked, carryOver, tabRef } from "./move.js";
+import { sortTabs, moves as sortMoves } from "./sort.js";
+import { KEY as ARCHIVED, visible as unarchived, isArchived, prune as pruneArchived } from "./archive.js";
+import { SCRIPT as CONTEXT_SCRIPT, parse as parseContext, contextColor } from "./context.js";
 import { KEY as TAGS, normalize as tagState, tagOf, tagName, tagNew, ink } from "./tags.js";
 import { inStack, viewSwitch } from "./view-switch.js";
 
@@ -141,10 +147,12 @@ export default class Spaces extends View {
     this.drop = null;
     this.at = null;
     // An agent or terminal row being moved to another space (move.js): `grabbed` when pressed,
-    // `moving` once dragged, `moveOver` the space whose box would take it.
+    // `moving` once dragged, `moveOver` the space whose box would take it, `reorder` { space, tab,
+    // after } the row of its own space it would go before or after (its tab moves there).
     this.grabbed = null;
     this.moving = null;
     this.moveOver = null;
+    this.reorder = null;
     this.machines = [];
     this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
     for (const state of Object.values(this.reconnecting)) state.busy = false;
@@ -159,6 +167,17 @@ export default class Spaces extends View {
     this.request = shared("agent-names.request")?.at ?? 0;
     // The space menu's "start this agent here" (sidebar-menu), last one handled.
     this.started = shared("black-sun.start")?.at ?? 0;
+    // The sort menu's last request already handled (sort.js).
+    this.sortAsked = shared("black-sun.sort")?.at ?? 0;
+    // How full each Claude Code and Codex agent's context is (context.js): address -> percent,
+    // read from their logs on each machine every 20 s.
+    this.context = new Map();
+    if (!checking()) cx.spawn(async (cx) => {
+      for (;;) {
+        try { await this.readContext(); cx.notify(); } catch {}
+        await cx.sleep(20000);
+      }
+    });
     // The agent menu's "Open in Finder" (sidebar-menu), last one handled.
     this.revealed = shared("black-sun.finder")?.at ?? 0;
     cx.spawn(async (cx) => {
@@ -171,7 +190,7 @@ export default class Spaces extends View {
           const p = panes().find((x) => x.terminal === mv[1]);
           const from = p && spaces().find((x) => (x.tabs ?? []).some((tb) => tb.id === p.tab));
           if (from && dropTarget(mv[1], from.id, mv[2], spaces())) this.moveTo({ address: mv[1], space: from.id, tab: p.tab, here: focused()?.terminal === mv[1] }, mv[2], cx);
-          else notify({ title: "Couldn't move it", body: "It can only go to another space on this computer.", level: "error" });
+          else notify({ title: "Couldn't move it", body: "It can only go to another space on the same machine.", level: "error" });
           continue;
         }
         // ⌘S (keys.json): the "new" dialog, for a new space. ⌘N: the same dialog, into the
@@ -347,6 +366,19 @@ export default class Spaces extends View {
     if (start?.at > this.started) {
       this.started = start.at;
       this.startAgent(start.key, start.space);
+    }
+    // Archived terminals that are gone are forgotten (not those of a machine that is away).
+    if (now - (this.prunedAt ?? 0) > 5000 && shared(ARCHIVED)?.terminals?.length) {
+      this.prunedAt = now;
+      const live = new Set(panes().map((p) => p.terminal).filter(Boolean));
+      const ready = (m) => m === null || machines().some((x) => x.name === m && x.layout === "ready");
+      const pruned = live.size ? pruneArchived(shared(ARCHIVED), live, ready) : null;
+      if (pruned) setShared(ARCHIVED, pruned);
+    }
+    const sortReq = shared("black-sun.sort");
+    if (sortReq?.at > this.sortAsked) {
+      this.sortAsked = sortReq.at;
+      this.sortSpace(sortReq.space, sortReq.by);
     }
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.due(now, sp, panes());
@@ -547,7 +579,8 @@ export default class Spaces extends View {
 
   // An agent: the number ⌘ goes to its tab with (its tab's place in its space), its icon and name,
   // how long it has been in its status, and the status.
-  agentRow(a, tree, t) {
+  // `line`: "top" or "bottom" when a row being dragged in this space would land there.
+  agentRow(a, tree, t, line = null) {
     const pic = agentIcon(a.program, 14, t.foreground);
     // Grid view: shown there now; then a click focuses it there, and it is the focused one
     // when its terminal has the keyboard.
@@ -588,9 +621,23 @@ export default class Spaces extends View {
       // Pressed: dragged (the sidebar follows the pointer, see render) onto another space's box it
       // moves there; out of the sidebar it is picked up for grid view.
       .on_mouse_down("left", (ev) => { this.grabbed = { address: a.address, space: a.space, tab: a.tab, here, from: ev.position, name: this.labels?.get(a.address) ?? "", pic: a.program }; })
-      // Being moved: faint where it was.
+      // Being moved: faint where it was. Archived (shown because its space shows them): faded.
       .when(this.moving?.address === a.address, (el) => el.opacity(0.35))
-      .on_mouse_down("right", () => openOverlay({ mod: "sidebar-menu", kind: "popup", width: 230, height: 230,
+      .when(this.moving?.address !== a.address && isArchived(shared(ARCHIVED), a.address), (el) => el.opacity(0.5))
+      // A row of this space dragged over it: its tab would go before or after this one's, by the
+      // half the pointer is in (reorder.js), shown as a line in the gap above or below.
+      .on_mouse_move((ev, cx) => {
+        const m = this.moving;
+        if (!m || m.space !== a.space) return;
+        const after = half(ev.local_position.y, ev.bounds.height);
+        const tabs = (spaces().find((s) => s.id === a.space)?.tabs ?? []).map((x) => x.id);
+        const next = tabIndex(tabs, m.tab, a.tab, after) === null ? null : { space: a.space, tab: a.tab, after };
+        const was = this.reorder;
+        if (next?.tab !== was?.tab || next?.after !== was?.after) { this.reorder = next; cx.notify(); }
+      })
+      .when(Boolean(line), (el) => el.child(div().absolute().left(0).right(0).h(2).bg(t.accent)
+        .when(line === "top", (d) => d.top(-4)).when(line === "bottom", (d) => d.bottom(-4))))
+      .on_mouse_down("right", () => openOverlay({ mod: "sidebar-menu", kind: "popup", width: 230, height: 270,
         props: { kind: "agent", target: { terminal: a.address, tab: a.tab, pane: a.pane } } }))
       .child(div().w(10).flex_none().text_size(ts(11.5)).text_right().text_color(t.muted).child(index && index <= 9 ? String(index) : ""))
       .when(Boolean(pic), (el) => el.child(pic))
@@ -599,7 +646,8 @@ export default class Spaces extends View {
       // the keyboard; done and idle ones from the text color down to dim by a day.
       .child(div().flex_shrink(1).min_w(0).truncate().tooltip(this.labels.get(a.address)).text_color(this.nameColor(t, a, here, since, idle)).child(this.labels.get(a.address)))
       .child(div().flex_1().min_w(0))
-      .when(a.address.includes("/"), (el) => el.child(div().flex_none().text_size(ts(10)).text_color(t.dim).child(a.address.split("/")[0])))
+      // How full its context is: green, toward red as it fills (context.js).
+      .when(this.context?.has(a.address), (el) => el.child(this.contextMark(t, this.context.get(a.address))))
       .when(beside, (el) => el.child(svg("mods/side-by-side/grid.svg").size(11).flex_none().text_color(t.accent)))
       // The row's right end holds one thing, flush with the edge: what the agent is doing, as its
       // status character, when it has one (working, done, waiting for you); else how long it has
@@ -610,6 +658,14 @@ export default class Spaces extends View {
         : div().flex_none().min_w(18).text_right().text_size(ts(10))
           // Newer times brighter: from near the names' color down to dim by a day (times.js).
           .text_color(since ? ageColor(Date.now() - since, mix(t.dim, t.background, 0.35), mix(t.dim, t.foreground, 0.85)) : t.dim).child(since ? duration(Date.now() - since) : ""));
+  }
+
+  // An agent's context use, as a percent in a color from green to red.
+  contextMark(t, p) {
+    const hex = (c) => typeof c === "string" && /^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : null;
+    const green = hex(t.ansi2) ?? "#8ec07c", amber = hex(t.ansi3) ?? "#d79921", red = hex(t.ansi1) ?? "#cc241d";
+    return div().flex_none().text_size(ts(10)).text_color(contextColor(p, green, amber, red, mix))
+      .tooltip(`Context ${p}% full`).child(`${p}%`);
   }
 
   // An agent row's name color: full while it is working, needs you or has the keyboard; else by
@@ -656,7 +712,8 @@ export default class Spaces extends View {
   // A new tab running an agent (keys.json "spaces-tree.new-<program key>", e.g. new-claude, or the
   // space menu) in that space, else the one you're in, as Herdr's + menu starts one.
   // black-sun's "new" dialog (black-sun-new): a terminal or an agent, picked by its number, into
-  // this space (its id) or, with none, into a new space; then it asks for the folder. As tall as
+  // this space (its id) or, with none, into a new space (on the machine it asks for, when there is
+  // more than this computer); then it asks for the folder. As tall as
   // the longer of its two steps (the sizes are black-sun-new's model.js: a mod can't import another's files).
   // black-sun's rename dialog (black-sun-rename), which keeps the name in kebab-case as it is
   // typed: for a tab (an agent's title is its tab's name) or a space, with the name it has now.
@@ -668,10 +725,15 @@ export default class Spaces extends View {
     openOverlay({ mod: "black-sun-rename", kind: "dialog", width: 420, height: 214, props: { kind, id, value } });
   }
 
-  openNew(space = null) {
-    const where = (space && spaces().find((s) => s.id === space)?.machine) || "";
-    const count = 1 + (shared("new-menu.agents")?.[where] ?? []).filter((a) => a.installed).length;
-    openOverlay({ mod: "black-sun-new", kind: "dialog", frame: "none", width: 360, height: 86 + Math.min(9, Math.max(6, count)) * 34, props: { space } });
+  // machine: for a new space, the machine it is on, already picked ("" for this computer: the +
+  // on a machine's row); left out, the dialog asks when there is more than this computer.
+  openNew(space = null, machine = undefined) {
+    const where = (space ? spaces().find((s) => s.id === space)?.machine : machine) || "";
+    const known = shared("new-menu.agents") ?? {};
+    // Room for the longest list it may show: that machine's agents, or any machine's when it asks.
+    const lists = space || typeof machine === "string" ? [known[where] ?? []] : Object.values(known);
+    const count = 1 + Math.max(0, ...lists.map((l) => (Array.isArray(l) ? l : []).filter((a) => a.installed).length));
+    openOverlay({ mod: "black-sun-new", kind: "dialog", frame: "none", width: 360, height: 86 + Math.min(9, Math.max(6, count)) * 34, props: typeof machine === "string" && !space ? { space, machine } : { space } });
   }
 
   async startAgent(key, spaceId = null) {
@@ -757,9 +819,14 @@ export default class Spaces extends View {
         .when(this.dragging && this.pressed === r.w.id, (el) => el.opacity(0.35))
         // A row being moved over this box: this space takes it, when it can (move.js dropTarget);
         // or a space dragged over it: it would go above or below, by the half the pointer is in.
-        .on_hover((hovered, cx) => { if (!hovered && this.moveOver === r.w.id) { this.moveOver = null; cx.notify(); } })
+        .on_hover((hovered, cx) => {
+          if (hovered) return;
+          if (this.moveOver === r.w.id) { this.moveOver = null; cx.notify(); }
+          if (this.reorder?.space === r.w.id) { this.reorder = null; cx.notify(); }
+        })
         .on_mouse_move((ev, cx) => {
           if (this.moving) {
+            if (this.reorder && this.reorder.space !== r.w.id) { this.reorder = null; cx.notify(); }
             const over = dropTarget(this.moving.address, this.moving.space, r.w.id, spaces());
             if (over !== this.moveOver) { this.moveOver = over; cx.notify(); }
             return;
@@ -779,7 +846,7 @@ export default class Spaces extends View {
         .when(this.moveOver !== r.w.id && mine && !!highlight(), (el) => el.border(2).border_color(highlight()))
         .when(this.moveOver !== r.w.id && !(mine && highlight()), (el) => el.border(1).border_color(t.border).p(1))
         .child(this.row(r, t, list))
-        .when(open && list.length > 0, (el) => el.child(v_flex().p(6).gap(5).children(list.map((a) => this.agentRow(a, r.tree, t)))));
+        .when(open && list.length > 0, (el) => el.child(v_flex().p(6).gap(5).children(list.map((a, n) => this.agentRow(a, r.tree, t, this.lineAt(list, n))))));
       if (this.drop?.id !== r.w.id) return [box];
       return this.drop.after ? [box, this.slot(t)] : [this.slot(t), box];
     };
@@ -825,12 +892,12 @@ export default class Spaces extends View {
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
+            .on_click((_e, cx) => { cx.stop_propagation(); this.openNew(null, m ?? ""); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
         .text_size(ts(12)).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => run("space.new", { machine: m ?? "" }))
+        .on_click(() => this.openNew(null, m ?? ""))
         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
@@ -934,6 +1001,17 @@ export default class Spaces extends View {
             .child(div().flex_shrink(0).max_w(150).truncate().text_color(pen ?? tag?.color ?? t.foreground).child(w.name))
             .when(list.length > 1, (el) => el.child(div().flex_none().text_size(ts(11.5)).text_color(pen ? pen + "b3" : t.dim).child(String(list.length)))))
           .child(g ? this.gitTail(g, tree, w.name, t, pen) : div().flex_1())
+          // Sort: a menu (sidebar-menu, kind "sort") that orders what is under the row, once.
+          .when(list.length > 1 && !this.closed.has(w.id), (el) => el.child(div().id(`space-sort-${w.id}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
+            .text_color(pen ? pen + "b3" : t.dim).cursor_pointer()
+            .hover((s) => s.bg(t.hover).text_color(pen ?? t.foreground))
+            .tooltip("Sort this space's agents and terminals")
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              openOverlay({ mod: "sidebar-menu", kind: "popup", width: 240, height: 140, props: { kind: "sort", target: { id: w.id } } });
+            })
+            .child(svg("mods/spaces-tree/sort.svg").size(13))))
           // No buttons on the row: removing the space and adding to it are in its right-click menu.
           // Folded (by a double-click on the row), it shows what its most urgent agent is doing.
           .when(Boolean(this.spaceFold(w, list, t)), (el) => el.child(this.spaceFold(w, list, t))),
@@ -989,14 +1067,69 @@ export default class Spaces extends View {
       .child(div().min_w(0).truncate().child(m.name || m.address));
   }
 
-  // The press on a row is over: moved onto a lit box, it goes to that space.
+  // Where the line for a row dragged within its space goes, on the n-th row of `list`: before
+  // the first row of the tab it would go before, after the last row of the one it would go after
+  // (a tab with several panes has a row for each).
+  lineAt(list, n) {
+    const r = this.reorder, a = list[n];
+    if (!r || !this.moving || a.space !== r.space || a.tab !== r.tab) return null;
+    if (!r.after) return list[n - 1]?.tab === a.tab ? null : "top";
+    return list[n + 1]?.tab === a.tab ? null : "bottom";
+  }
+
+  // Reads every machine's Claude Code and Codex logs (context.js) for how full each agent's
+  // context is. A Codex agent is known by its folder, so two in one folder show nothing.
+  async readContext() {
+    const all = agents().filter((a) => ["claude", "codex"].includes(a.program?.key));
+    const ps = panes();
+    const cwd = (a) => ps.find((p) => p.terminal === a.address)?.cwd ?? null;
+    const by = new Map();
+    for (const a of all) {
+      const m = a.address.includes("/") ? a.address.split("/")[0] : null;
+      if (!by.has(m)) by.set(m, []);
+      by.get(m).push(a);
+    }
+    const next = new Map();
+    await Promise.all([...by].map(async ([machine, list]) => {
+      const r = await exec("sh", ["-c", CONTEXT_SCRIPT], { on: machine, timeout: 20000 }).catch(() => null);
+      if (!r || r.code !== 0) { for (const a of list) if (this.context.has(a.address)) next.set(a.address, this.context.get(a.address)); return; }
+      const { claude, codex } = parseContext(r.stdout);
+      for (const a of list) {
+        const id = a.address.split("/").pop();
+        if (a.program.key === "claude" && claude.has(id)) next.set(a.address, claude.get(id));
+        if (a.program.key === "codex") {
+          const at = cwd(a);
+          const twins = list.filter((x) => x.program.key === "codex" && cwd(x) === at).length;
+          if (at && twins === 1 && codex.has(at)) next.set(a.address, codex.get(at));
+        }
+      }
+    }));
+    this.context = next;
+  }
+
+  // Sorts a space's agents and terminals once (sort.js), by moving its tabs: "recent" by the time
+  // at the right of each row (its last activity), "type" by program, "type-recent" both.
+  sortSpace(id, by) {
+    const tabs = (spaces().find((s) => s.id === id)?.tabs ?? []).map((x) => x.id);
+    const rows = (this.agentsBySpace().get(id) ?? []).map((a) => ({ tab: a.tab, program: a.program, plain: !!a.plain, at: this.changed?.[a.address]?.at ?? null }));
+    for (const [tab, index] of sortMoves(tabs, sortTabs(tabs, rows, by))) run("tab.move", { id: tab, index });
+  }
+
+  // The press on a row is over: moved onto a lit box, it goes to that space; onto a row of its own
+  // space, its tab goes before or after that row's.
   endMove(drop, cx) {
-    const m = this.moving, to = this.moveOver;
+    const m = this.moving, to = this.moveOver, re = this.reorder;
     this.grabbed = null;
     this.moving = null;
     this.moveOver = null;
+    this.reorder = null;
     if (!this.dragging) this.at = null;
     if (drop && m && to) this.moveTo(m, to, cx);
+    else if (drop && m && re && re.space === m.space) {
+      const tabs = (spaces().find((s) => s.id === m.space)?.tabs ?? []).map((x) => x.id);
+      const index = tabIndex(tabs, m.tab, re.tab, re.after);
+      if (index !== null) run("tab.move", { id: m.tab, index });
+    }
   }
 
   // Moves a terminal to another space, still running, as a new tab there (move.js): its pane is
@@ -1007,7 +1140,8 @@ export default class Spaces extends View {
     const { address, tab: oldTab, space: fromId } = m;
     const name = spaces().flatMap((s) => s.tabs ?? []).find((x) => x.id === oldTab)?.name ?? "";
     const alone = panes().filter((p) => p.tab === oldTab).length === 1;
-    const newTab = newTabId();
+    // The new tab's id: hc's (the machine's own), and Herdr's (with the machine's prefix elsewhere).
+    const newTab = newTabId(), shownTab = tabRef(address, newTab);
     const labels = async () => { const r = await hc(["get", address, "--json"]); return r.code === 0 ? JSON.parse(r.stdout).labels ?? {} : null; };
     cx.spawn(async (cx) => {
       try {
@@ -1017,11 +1151,11 @@ export default class Spaces extends View {
         if (!off) throw new Error("It didn't let go of its tab.");
         const r = await hc(labelArgs(address, toId, newTab));
         if (r.code !== 0) throw new Error(r.stderr.trim() || "hc label failed.");
-        const { rename, given } = carryOver({ oldTab, newTab, name, alone, given: this.namesGiven() });
+        const { rename, given } = carryOver({ oldTab, newTab: shownTab, name, alone, given: this.namesGiven() });
         if (given !== this.given) { this.given = given; this.saveNames(); }
         let there = false;
-        for (let i = 0; i < 40 && !there; i++) { there = spaces().some((s) => (s.tabs ?? []).some((x) => x.id === newTab)); if (!there) await cx.sleep(150); }
-        if (rename && there) run("tab.rename", { id: newTab, name: rename });
+        for (let i = 0; i < 40 && !there; i++) { there = spaces().some((s) => (s.tabs ?? []).some((x) => x.id === shownTab)); if (!there) await cx.sleep(150); }
+        if (rename && there) run("tab.rename", { id: shownTab, name: rename });
         if (m.here && there) run("pane.focus", { terminal: address });
       } catch (e) {
         notify({ title: "Couldn't move it", body: String(e?.message ?? e), level: "error" });
@@ -1088,7 +1222,9 @@ export default class Spaces extends View {
     const besideTabs = new Set(panes().filter((p) => besideItems.has(p.terminal)).map((p) => p.tab));
     this.sbs = { on: beside?.on === true, items: besideItems,
       spaces: new Set(sp.filter((s) => (s.tabs ?? []).some((tab) => besideTabs.has(tab.id))).map((s) => s.id)) };
-    this.byspace = this.agentsBySpace();
+    // Archived rows (archive.js) are left out, unless their space shows them.
+    const archived = shared(ARCHIVED);
+    this.byspace = new Map([...this.agentsBySpace()].map(([id, rows]) => [id, unarchived(rows, archived, id)]).filter(([, rows]) => rows.length));
     const tabs = new Map(sp.flatMap((s) => s.tabs ?? []).map((tab) => [tab.id, tab]));
     this.tabsById = tabs;
     // The number before each row: its tab's, down the whole sidebar or within its space (a setting).

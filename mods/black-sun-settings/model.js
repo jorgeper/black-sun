@@ -4,6 +4,8 @@
 
 export const KEY = "black-sun.settings";
 export const USAGE_MINUTES = [1, 5, 15, 30];
+// saver: the screensaver (black-sun-saver) shows after saverMinutes with nothing typed, clicked or moved.
+export const SAVER_MINUTES = [1, 2, 5, 10, 15, 30];
 // highlight: the color of the focused agent's row in the sidebar and the focused card and tab in
 // grid view (spaces-tree and side-by-side read it). It is one of the selected palette's colors
 // (palettes.js): highlightSlot is its place there, highlight what that is now.
@@ -26,7 +28,7 @@ export const USAGE_MINUTES = [1, 5, 15, 30];
 // windowSize: how big the settings window opens ([width, height]; spaces-tree reads it), one of
 // WINDOW_SIZES.
 export const WINDOW_SIZES = [[520, 640], [640, 760], [760, 860], [900, 960], [1040, 1040]];
-export const DEFAULTS = { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, windowSize: WINDOW_SIZES[1] };
+export const DEFAULTS = { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, saver: true, saverMinutes: 5, windowSize: WINDOW_SIZES[1] };
 export const ROW_RANGE = [3, 8];
 export const TAB_RANGE = [2, 4];
 
@@ -56,6 +58,8 @@ export function normalize(raw) {
     pulse: bool(r.pulse, DEFAULTS.pulse),
     gridTitles: r.gridTitles === "cards" ? "cards" : "tabs",
     tagSquares: bool(r.tagSquares, DEFAULTS.tagSquares),
+    saver: bool(r.saver, DEFAULTS.saver),
+    saverMinutes: SAVER_MINUTES.includes(r.saverMinutes) ? r.saverMinutes : DEFAULTS.saverMinutes,
     windowSize: WINDOW_SIZES.find((x) => x[0] === r.windowSize?.[0] && x[1] === r.windowSize?.[1]) ?? DEFAULTS.windowSize,
   };
 }

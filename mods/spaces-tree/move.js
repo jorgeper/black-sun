@@ -2,12 +2,16 @@
 // Herdr has no command for it, but a terminal shows where its labels say (herdr.space, herdr.tab):
 // terminal.park takes its pane away (it keeps running), then `hc label` gives it the other space
 // and a tab id Herdr doesn't know yet, which Herdr makes into a new tab there (and turns core keep
-// back on). Pure, with tests; main.js runs it.
+// back on). On another machine the same, through hc's "machine/t7" addresses. Pure, with tests;
+// main.js runs it.
 
-// Only on this computer: labels hold ids local to their machine.
+// Within one machine: labels hold ids local to their machine. Another machine's terminal is
+// "machine/t7" and its spaces "machine/sp…"; this computer's have no prefix.
+const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
 export function canMove(address, from, to) {
-  if (!address || address.includes("/") || !from || !to || from.id === to.id) return false;
-  return !from.machine && !to.machine;
+  if (!address || !from || !to || from.id === to.id) return false;
+  const m = machineOf(address);
+  return (from.machine ?? null) === m && (to.machine ?? null) === m;
 }
 
 // The space a drop over `overId`'s box would move the row to, or null.
@@ -23,8 +27,12 @@ export function newTabId(random = Math.random) {
   return out;
 }
 
-// hc's arguments putting the terminal in that space's new tab.
-export const labelArgs = (address, space, tab) => ["label", address, `herdr.space=${space}`, `herdr.tab=${tab}`];
+// hc's arguments putting the terminal in that space's new tab (bare ids: the machine's own).
+const bare = (id) => id.split("/").pop();
+export const labelArgs = (address, space, tab) => ["label", address, `herdr.space=${bare(space)}`, `herdr.tab=${bare(tab)}`];
+
+// The new tab's id as Herdr's spaces() shows it: with the machine's prefix when it is elsewhere.
+export const tabRef = (address, tab) => (machineOf(address) ? `${machineOf(address)}/${tab}` : tab);
 
 // Parked: its labels have no tab any more.
 export const parked = (labels) => !!labels && typeof labels === "object" && !labels["herdr.tab"];

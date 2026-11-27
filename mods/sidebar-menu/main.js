@@ -1,6 +1,7 @@
 // black-sun's right-click menus in the sidebar, drawn like Herdr's own menu (a shipped mod that
 // only knows panes, tabs and spaces). spaces-tree opens it as a popup with props
-// { kind: "agent", target: { terminal, tab, pane } } or { kind: "space", target: { id, git } }.
+// { kind: "agent", target: { terminal, tab, pane } }, { kind: "space", target: { id, git } } or
+// { kind: "sort", target: { id } } (a space's sort button: sorts its rows once, see model.js).
 // A space's menu (see model.js): New space and Add to space open black-sun's "new" dialog
 // (black-sun-new), Rename opens its rename dialog (black-sun-rename), then worktrees, grid view
 // and Remove. Each shows the key keys.json binds to it.
@@ -18,7 +19,8 @@ import { View, div, svg, image } from "gpui-kit";
 import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, agents, panes, spaces, shared, setShared } from "herdr";
-import { spaceItems, besideItems, besideWith } from "./model.js";
+import { spaceItems, sortItems, besideItems, besideWith } from "./model.js";
+import { KEY as ARCHIVED, archive, isArchived, show as showArchived, isShown as showsArchived } from "./archive.js";
 import { KEY as TAGS, COLORS, normalize as tagState, tagOf, tagName, assign, assignSlot } from "./tags.js";
 
 // The selected palette's colors (black-sun-settings keeps them in shared "black-sun.palettes").
@@ -65,6 +67,7 @@ function agentItems(target) {
   const nameable = !!a && !a.address.includes("/") && ["claude", "codex"].includes(a.program?.key);
   const local = !!a && !a.address.includes("/");
   const beside = besideNow().includes(target?.terminal);
+  const archived = !!target?.terminal && isArchived(shared(ARCHIVED), target.terminal);
   return [
     // black-sun's rename dialog (black-sun-rename), which keeps the name in kebab-case.
     { label: "Rename", icon: "mods/workspace-chrome/square-pen.svg", key: shortcut("spaces-tree.rename"), on: true,
@@ -81,6 +84,12 @@ function agentItems(target) {
     { label: beside ? "Remove from grid view" : "Add to grid view", icon: "mods/side-by-side/grid.svg", key: "", on: !!target?.terminal,
       tip: beside ? "Take it out of the grid view; it keeps running" : "Show it next to the others in the grid view (the switch at the top right)",
       go: () => besideToggle([target.terminal]) },
+    // Archive: hidden from its space's list, still running; the space's menu shows it again.
+    archived
+      ? { label: "Unarchive", icon: "mods/sidebar-menu/archive.svg", key: "", on: true, tip: "Show it in its space's list again",
+          go: () => setShared(ARCHIVED, archive(shared(ARCHIVED), target.terminal, false)) }
+      : { label: "Archive", icon: "mods/sidebar-menu/archive.svg", key: "", on: !!target?.terminal, tip: "Hide it in its space's list; it keeps running",
+          go: () => setShared(ARCHIVED, archive(shared(ARCHIVED), target.terminal, true)) },
     // Close the agent: its whole tab when it's alone there (as the tab menu's Close), else only its
     // pane, so the tab's other panes keep running. Herdr confirms when something is running.
     closeItem(target),
@@ -114,12 +123,16 @@ export default class SidebarMenu extends View {
 
   list() {
     const p = props() ?? {};
+    if (p.kind === "sort") return sortItems(p.target?.id).map((it) => ({ ...it, on: true,
+      go: () => setShared("black-sun.sort", { ...it.sort, at: Date.now() }) }));
     if (p.kind !== "space") return agentItems(p.target);
     // The space's terminals, for its grid view item: "all" once every one of them is there.
     const tabs = new Set((spaces().find((s) => s.id === p.target?.id)?.tabs ?? []).map((x) => x.id));
     const mine = panes().filter((x) => x.terminal && tabs.has(x.tab)).map((x) => x.terminal);
     const beside = !mine.length ? null : mine.every((x) => besideNow().includes(x)) ? "all" : "some";
-    return spaceItems(p.target?.git ?? null, p.target?.id, shortcut, beside).map((it) => ({
+    const hidden = mine.filter((x) => isArchived(shared(ARCHIVED), x)).length;
+    const archived = { count: hidden, shown: showsArchived(shared(ARCHIVED), p.target?.id) };
+    return spaceItems(p.target?.git ?? null, p.target?.id, shortcut, beside, archived).map((it) => ({
       ...it, on: true,
       go: it.beside
         ? () => besideToggle(mine)
@@ -131,6 +144,8 @@ export default class SidebarMenu extends View {
         ? () => openOverlay({ mod: "worktree", kind: "dialog", ...(it.worktree.action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it.worktree })
         : it.rename
         ? () => rename("space", it.rename)
+        : it.archive
+        ? () => setShared(ARCHIVED, showArchived(shared(ARCHIVED), it.archive, !archived.shown))
         : () => run(it.cmd, it.args),
     }));
   }

@@ -3,7 +3,8 @@
 import { View, div, image, svg } from "gpui-kit";
 import { ts } from "./textsize.js";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, props, window, shared, setShared, updates, layout, settings } from "herdr";
+import { theme, run, props, window, shared, setShared, updates, layout, settings, exec, focused, checking, nextCommand } from "herdr";
+import { due, idleSeconds } from "./saver-watch.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -56,7 +57,47 @@ function toggleSidebar() {
   run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
 }
 
+function findNode(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) { const f = findNode(child, id); if (f) return f; }
+  return null;
+}
+
 export default class WorkspaceChrome extends View {
+  // The screensaver's watch (saver-watch.js), in the brand bar only (not the footer's copy): when
+  // it is on in black-sun's settings and macOS has seen nothing typed, clicked or moved for that
+  // long, the work area's tab bar and panes are hidden and the layout's `saver` block is shown
+  // (black-sun-saver, which wakes on a click or a key). Also on the settings' Preview (shared
+  // "black-sun.saver" = { at }) and the command black-sun-brand.saver.
+  init(_props, cx) {
+    if (props()?.footer || checking()) return;
+    const node = () => layout()?.id && findNode(layout(), "saver");
+    const start = () => {
+      const n = node();
+      if (!n || !n.hidden) return;
+      setShared("black-sun.saver", { at: Date.now(), back: focused()?.pane ?? null });
+      this.saverAsked = Date.now();
+      for (const id of ["top", "work-body"]) run("layout.hide", { id });
+      run("layout.show", { id: "saver" });
+    };
+    this.saverAsked = shared("black-sun.saver")?.at ?? 0;
+    cx.spawn(async () => { for (;;) { if ((await nextCommand()) === "saver") start(); } });
+    let tick = 0, asking = false;
+    cx.timer.every(1000, (cx) => {
+      const req = shared("black-sun.saver");
+      if (req?.at > this.saverAsked) { this.saverAsked = req.at; if (req.preview) start(); return; }
+      if (asking || ++tick % 5 || shared("black-sun.settings")?.saver === false || !node()?.hidden) return;
+      asking = true;
+      cx.spawn(async () => {
+        try {
+          const r = await exec("ioreg", ["-c", "IOHIDSystem", "-d", "4"], { timeout: 4000 });
+          if (r.code === 0 && due(shared("black-sun.settings"), idleSeconds(r.stdout))) start();
+        } catch {}
+        asking = false;
+      });
+    });
+  }
+
   button(id, label, action) {
     const t = theme();
     return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))

@@ -8,7 +8,7 @@ const A = { id: "spA", machine: null }, B = { id: "spB" }, R = { id: "spR", mach
 test("canMove: a terminal on this computer, to another space on this computer", () => {
   assert.equal(canMove("t7", A, B), true);
   assert.equal(canMove("t7", A, A), false); // where it is already
-  assert.equal(canMove("box/t7", R, B), false); // another machine's terminal
+  assert.equal(canMove("box/t7", R, B), false); // another machine's terminal, to this computer
   assert.equal(canMove("t7", A, R), false); // to another machine's space
   assert.equal(canMove("t7", A, null), false);
   assert.equal(canMove("", A, B), false);
@@ -55,4 +55,22 @@ test("dropTarget: the space box under the pointer, when the dragged row may move
   assert.equal(dropTarget("t7", "spA", null, spaces), null); // not over a box
   assert.equal(dropTarget("t7", "spA", "spR", spaces), null); // another machine's
   assert.equal(dropTarget("t7", "spA", "gone", spaces), null);
+});
+
+test("canMove: between two spaces on the same other machine, not across machines", () => {
+  const R1 = { id: "box/sp1", machine: "box" }, R2 = { id: "box/sp2", machine: "box" }, O = { id: "far/sp3", machine: "far" };
+  assert.equal(canMove("box/t7", R1, R2), true);
+  assert.equal(canMove("box/t7", R1, O), false);
+  assert.equal(canMove("far/t7", R1, R2), false); // its address names another machine
+  assert.equal(canMove("t7", R1, R2), false);
+});
+
+test("labelArgs: another machine's labels hold that machine's own ids", () => {
+  assert.deepEqual(labelArgs("box/t7", "box/sp2", "tbX"), ["label", "box/t7", "herdr.space=sp2", "herdr.tab=tbX"]);
+});
+
+test("tabRef: the new tab's id as Herdr's spaces() shows it", async () => {
+  const { tabRef } = await import("../move.js");
+  assert.equal(tabRef("t7", "tbX"), "tbX");
+  assert.equal(tabRef("box/t7", "tbX"), "box/tbX");
 });

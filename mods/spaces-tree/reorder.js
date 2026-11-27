@@ -17,3 +17,12 @@ export function landing(order, from, target, after) {
   const index = to + (after ? 1 : 0);
   return index === at ? null : index;
 }
+
+// Dragging an agent or terminal row within its space moves its tab (Herdr's tab.move, 1-based
+// over all of the space's tabs, as the tab bar uses it). `tabs`: the space's tab ids in order.
+// The index for tab.move when `from` is dropped before or after `target`, or null when nothing
+// would change (the same tab: two panes of one tab are one tab).
+export function tabIndex(tabs, from, target, after) {
+  const index = landing(tabs, from, target, after);
+  return index === null ? null : index + 1;
+}

@@ -1,0 +1,70 @@
+// black-sun's screensaver: a block of the layout's `work` column, hidden until black-sun-brand
+// (saver-watch.js: nothing typed, clicked or moved for some minutes) hides the tab bar and the
+// panes and shows it. It draws a donut tumbling in characters (donut.js). A click on it or any
+// key wakes: the work area comes back and the pane that had the keyboard (shared
+// "black-sun.saver".back) has it again.
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { run, layout, theme, shared, checking } from "herdr";
+import { frame, colors } from "./donut.js";
+
+const HIDE = ["top", "work-body"]; // what the screensaver takes the place of
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) { const f = find(child, id); if (f) return f; }
+  return null;
+}
+
+export default class Saver extends View {
+  init(_props, cx) {
+    this.size = null;
+    this.shown = false;
+    this.started = Date.now();
+    this.frames = 0;
+    this.handle = cx.focus_handle();
+    if (checking()) return;
+    // About 12 frames a second, only while it shows. It keeps the keyboard, so the first key
+    // wakes instead of typing somewhere unseen.
+    cx.timer.every(85, (cx) => {
+      const node = find(layout(), "saver"), shown = !!node && !node.hidden;
+      if (shown && !this.shown) { this.started = Date.now(); this.frames = 0; }
+      this.shown = shown;
+      if (!shown) return;
+      if (this.frames++ % 12 === 0) this.handle.focus();
+      cx.notify();
+    });
+  }
+
+  // The work area comes back, and the pane that had the keyboard has it again.
+  wake(cx) {
+    run("layout.hide", { id: "saver" });
+    for (const id of HIDE) run("layout.show", { id });
+    const back = shared("black-sun.saver")?.back;
+    if (back) run("pane.focus", { pane: back });
+    cx.notify();
+  }
+
+  render(cx) {
+    const t = theme();
+    const root = v_flex().id("bs-saver").track_focus(this.handle).size_full().min_h(0).overflow_hidden().bg(t.canvas ?? t.background)
+      .items_center().justify_center()
+      .on_size_change((size, cx) => { this.size = size; cx.notify(); })
+      .on_mouse_down("left", (_e, cx) => this.wake(cx))
+      .on_key_down((_e, cx) => this.wake(cx));
+    if (!this.size) return root;
+    // Characters as big as leave about 40 rows; a monospace glyph is 0.6em wide. Menlo: a font
+    // with no ligatures, which would pull "==" and "~~" out of their cells.
+    const fs = Math.max(11, Math.min(18, this.size.height / (36 * 1.2))), cell = fs * 0.6, lh = fs * 1.2;
+    const W = Math.max(20, Math.floor(this.size.width / cell)), H = Math.max(10, Math.floor(this.size.height / lh));
+    this.palette = this.paletteOf === t.background ? this.palette : colors(t.background);
+    this.paletteOf = t.background;
+    const rows = frame(W, H, cell / lh, (Date.now() - this.started) / 1000);
+    return root.child(v_flex().flex_none().w(W * cell).font_family("Menlo").text_size(fs).line_height(`${lh.toFixed(2)}px`)
+      .children(rows.map((runs) => h_flex().flex_none().h(lh)
+        .children(runs.flatMap((r) => [
+          ...(r.skip ? [div().w(r.skip * cell).flex_none()] : []),
+          // One cell per character: a run drawn as one text would drift off the grid.
+          ...[...r.text].map((ch) => div().w(cell).flex_none().text_center().text_color(this.palette[r.color]).child(ch)),
+        ])))));
+  }
+}

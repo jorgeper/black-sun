@@ -1,7 +1,11 @@
 // Run: node --test mods/black-sun-new/tests/*.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { choices, byKey, moved, command, height, recents, remember, pretty, places, picked, tempName, spaceName, NEW, CHROME, ROW, RECENT } from "../model.js";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { choices, byKey, moved, command, height, recents, remember, pretty, places, picked, tempName, spaceName, machineRows, startAt, typedPath, RESOLVE, NEW, CHROME, ROW, RECENT } from "../model.js";
 
 const agents = [
   { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, run: ["claude"], installed: true },
@@ -102,4 +106,56 @@ test("spaceName and command: the typed name, or the offered one; a new space is 
   assert.deepEqual(command(terminal, "sp1", "/a", "x"), ["tab.new", { space: "sp1", folder: "/a" }]);
   // An agent added to a space: its tab is given the name.
   assert.deepEqual(command(claude, "sp1", "/a", "temp-2"), ["tab.new", { name: "temp-2", space: "sp1", argv: ["claude"], folder: "/a" }]);
+});
+
+test("command: a new space on another machine names it; a tab never does", () => {
+  const [terminal, claude] = choices(agents);
+  assert.deepEqual(command(terminal, null, null, null, "vps"), ["space.new", { machine: "vps" }]);
+  assert.deepEqual(command(claude, null, "/home/me/src/a", "x", "vps"), ["space.new", { name: "x", tab: NEW, argv: ["claude"], folder: "/home/me/src/a", machine: "vps" }]);
+  assert.deepEqual(command(claude, null, "/a", null, null), ["space.new", { tab: NEW, argv: ["claude"], folder: "/a" }]);
+  assert.deepEqual(command(claude, null, "/a", null, ""), ["space.new", { tab: NEW, argv: ["claude"], folder: "/a" }]);
+  assert.deepEqual(command(terminal, "vps/sp1", "/a", null, "vps"), ["tab.new", { space: "vps/sp1", folder: "/a" }]);
+});
+
+test("machineRows: this computer first, then each machine whose layout is ready, once", () => {
+  const rows = machineRows([{ name: "vps", layout: "ready" }, { name: null, layout: "ready" }, { name: "off", layout: "unavailable" }, { name: "slow", layout: "loading" }, { name: "vps", layout: "ready" }, { name: "b", layout: "ready" }]);
+  assert.deepEqual(rows, [{ key: "", name: "This computer", machine: null }, { key: "vps", name: "vps", machine: "vps" }, { key: "b", name: "b", machine: "b" }]);
+  assert.deepEqual(machineRows([{ name: null, layout: "ready" }]).map((r) => r.key), [""]);
+  assert.deepEqual(machineRows(undefined).map((r) => r.key), [""]);
+  assert.deepEqual(machineRows([null, {}, { name: 3, layout: "ready" }]).map((r) => r.key), [""]);
+});
+
+test("startAt: the machine used last, else this computer", () => {
+  const rows = machineRows([{ name: "vps", layout: "ready" }, { name: "b", layout: "ready" }]);
+  assert.equal(startAt(rows, "b"), 2);
+  assert.equal(startAt(rows, ""), 0);
+  assert.equal(startAt(rows, "gone"), 0);
+  assert.equal(startAt(rows, undefined), 0);
+});
+
+test("places: on another machine, the folders then the row for typing a path", () => {
+  assert.deepEqual(places(["/a"], false, true).map((p) => p.key), ["/a", "type"]);
+  assert.deepEqual(places([], false, true), [{ key: "type", type: true }]);
+  assert.deepEqual(places(["/a"], true, false).map((p) => p.key), ["/a", "choose"]);
+});
+
+test("typedPath: trimmed, and nothing typed is the home folder", () => {
+  assert.equal(typedPath("  ~/src/a  "), "~/src/a");
+  assert.equal(typedPath(""), "~");
+  assert.equal(typedPath("   "), "~");
+  assert.equal(typedPath(undefined), "~");
+  assert.equal(typedPath("/srv/x"), "/srv/x");
+});
+
+test("RESOLVE: prints the folder a typed path names, with ~ as home; fails when there is none", () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "bs-new-")));
+  mkdirSync(join(home, "src", "my repo"), { recursive: true });
+  const ask = (p) => execFileSync("sh", ["-c", RESOLVE, "sh", p], { cwd: home, env: { ...process.env, HOME: home }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  assert.equal(picked(ask("~")), home);
+  assert.equal(picked(ask("~/src/my repo/")), join(home, "src", "my repo"));
+  assert.equal(picked(ask(join(home, "src"))), join(home, "src"));
+  assert.equal(picked(ask("src")), join(home, "src"));
+  assert.throws(() => ask("~/nope"));
+  assert.throws(() => ask("~other-user-that-is-not-there/x"));
+  assert.throws(() => ask("-x"));
 });

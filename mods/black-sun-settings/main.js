@@ -28,7 +28,7 @@ import { theme, layout, props, openOverlay, closeOverlay, shared, setShared, run
 import { THEMES, herdrName, fileText, strip, showing, withAppearance } from "./themes.js";
 import { KEY as TAGS, normalize as tagState, tagName, addTag, updateTag, removeTag, recolor, setStyle, setDefault, ink } from "./tags.js";
 import { KEY as PALETTES, BUILTIN, normalize as paletteState, paletteName, current, select, selectBuiltin, forTheme, themesOf, duplicate, remove, rename, setColor, restore, nearest, toHsv, fromHsv } from "./palettes.js";
-import { KEY, DEFAULTS, resized, normalize, USAGE_MINUTES, ROW_RANGE, TAB_RANGE, hotkeyState, numberKeyState, NUMBER_KEYS, addHotkeys, applyYolo, yoloState } from "./model.js";
+import { KEY, DEFAULTS, resized, normalize, USAGE_MINUTES, SAVER_MINUTES, ROW_RANGE, TAB_RANGE, hotkeyState, numberKeyState, NUMBER_KEYS, addHotkeys, applyYolo, yoloState } from "./model.js";
 
 const PROGRAMS = () => `${appHome()}/programs.json`;
 
@@ -538,6 +538,13 @@ export default class BlackSunSettings extends View {
       .child(heading("WEEKLY USAGE"))
       .child(row("u-every", "Refresh Claude and Fable every", "Codex reads its own log every minute",
         choice("u-every-c", USAGE_MINUTES, s.usageMinutes, (v) => this.set({ usageMinutes: v }))))
+      .child(heading("SCREENSAVER"))
+      .child(row("saver", "Show a screensaver when idle", "A donut tumbling in characters takes over the work area; a click on it or any key brings your terminals back",
+        toggle("saver-t", s.saver, () => this.set({ saver: !s.saver }))))
+      .child(row("saver-after", "Start after", "Minutes with nothing typed, clicked or moved, anywhere on this Mac",
+        choice("saver-after-c", SAVER_MINUTES, s.saverMinutes, (v) => this.set({ saverMinutes: v }))))
+      .child(row("saver-now", "Preview", "Starts it now",
+        link("saver-now-l", "Show it", () => setShared("black-sun.saver", { at: Date.now(), preview: true }))))
       .child(heading("HOTKEYS"))
       .children(hot.map((h) => row(`k-${h.action}`, h.label, null,
         div().flex_none().text_size(ts(12)).text_color(h.bound ? t.muted : t.dim).child(h.bound ? pretty(h.bound) : `not set (${pretty(h.keys)})`))))

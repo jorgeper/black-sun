@@ -5,12 +5,15 @@ import { DEFAULTS, normalize, resized, HOTKEYS, NUMBER_KEYS, numberKeyState, hot
 
 test("normalize fills defaults and keeps only sane values", () => {
   assert.deepEqual(normalize(undefined), DEFAULTS);
-  assert.deepEqual(DEFAULTS, { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, windowSize: [640, 760] });
+  assert.deepEqual(DEFAULTS, { sync: true, rowWords: 5, tabWords: 3, haiku: true, usageMinutes: 5, highlight: "#8b7cf6", highlightSlot: 7, terminals: true, keepSpaces: true, numbers: "global", wash: false, fade: false, glow: false, pulse: false, gridTitles: "tabs", tagSquares: false, saver: true, saverMinutes: 5, windowSize: [640, 760] });
+  assert.equal(normalize({ saver: false, saverMinutes: 7 }).saver, false);
+  assert.equal(normalize({ saverMinutes: 7 }).saverMinutes, 5);
+  assert.equal(normalize({ saverMinutes: 10 }).saverMinutes, 10);
   assert.equal(normalize({ tagSquares: true }).tagSquares, true);
   assert.equal("emptyAdd" in normalize({ emptyAdd: false }), false);
   assert.equal(normalize({ gridTitles: "cards" }).gridTitles, "cards");
   assert.equal(normalize({ gridTitles: "windows" }).gridTitles, "tabs");
-  const set = { sync: false, rowWords: 7, tabWords: 2, haiku: false, usageMinutes: 15, highlight: "#5b8def", highlightSlot: 0, terminals: false, keepSpaces: false, numbers: "local", wash: true, fade: false, glow: false, pulse: false, gridTitles: "cards", tagSquares: true, windowSize: [900, 960] };
+  const set = { sync: false, rowWords: 7, tabWords: 2, haiku: false, usageMinutes: 15, highlight: "#5b8def", highlightSlot: 0, terminals: false, keepSpaces: false, numbers: "local", wash: true, fade: false, glow: false, pulse: false, gridTitles: "cards", tagSquares: true, saver: false, saverMinutes: 10, windowSize: [900, 960] };
   assert.deepEqual(normalize({ ...set, highlight: "#5B8DEF" }), set);
   // Out of range or the wrong type: clamped or the default.
   assert.deepEqual(normalize({ sync: "no", rowWords: 40, tabWords: 0, haiku: 1, usageMinutes: 7, highlight: "purple", highlightSlot: -2, fade: "yes", windowSize: [1, 2] }),

@@ -51,3 +51,19 @@ test("besideItems, besideWith: terminals join at the grid's right edge, or leave
   assert.deepEqual(besideWith(s, ["t1", "t2", "t5", "t3"], false), { on: true, root: null });
 });
 
+
+test("the sort menu asks spaces-tree for each order", async () => {
+  const { sortItems } = await import("../model.js");
+  const items = sortItems("sp1");
+  assert.deepEqual(items.map((i) => i.sort.by), ["recent", "type", "type-recent"]);
+  assert.ok(items.every((i) => i.sort.space === "sp1" && i.label && i.icon));
+});
+
+test("a space with archived rows offers to show or hide them", async () => {
+  const { spaceItems } = await import("../model.js");
+  const none = () => "";
+  assert.equal(spaceItems(null, "sp1", none).some((i) => i.archive), false);
+  assert.equal(spaceItems(null, "sp1", none, null, { count: 0, shown: false }).some((i) => i.archive), false);
+  assert.equal(spaceItems(null, "sp1", none, null, { count: 2, shown: false }).find((i) => i.archive).label, "Show archived (2)");
+  assert.equal(spaceItems(null, "sp1", none, null, { count: 2, shown: true }).find((i) => i.archive).label, "Hide archived (2)");
+});
