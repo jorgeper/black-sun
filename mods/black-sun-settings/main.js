@@ -539,8 +539,10 @@ export default class BlackSunSettings extends View {
       .child(row("u-every", "Refresh Claude and Fable every", "Codex reads its own log every minute",
         choice("u-every-c", USAGE_MINUTES, s.usageMinutes, (v) => this.set({ usageMinutes: v }))))
       .child(heading("SCREENSAVER"))
-      .child(row("saver", "Show a screensaver when idle", "A donut tumbling in characters takes over the work area; a click on it or any key brings your terminals back",
+      .child(row("saver", "Show a screensaver when idle", "The selected character scene takes over the work area; a click on it or any key brings your terminals back",
         toggle("saver-t", s.saver, () => this.set({ saver: !s.saver }))))
+      .child(row("saver-kind", "Scene", "Donut or four koi swimming at different depths",
+        choiceOf("saver-kind-c", [["donut", "Donut"], ["koi", "Koi"]], s.saverKind, (v) => this.set({ saverKind: v }))))
       .child(row("saver-after", "Start after", "Minutes with nothing typed, clicked or moved, anywhere on this Mac",
         choice("saver-after-c", SAVER_MINUTES, s.saverMinutes, (v) => this.set({ saverMinutes: v }))))
       .child(row("saver-now", "Preview", "Starts it now",

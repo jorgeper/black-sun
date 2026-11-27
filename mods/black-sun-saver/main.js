@@ -1,12 +1,13 @@
 // black-sun's screensaver: a block of the layout's `work` column, hidden until black-sun-brand
 // (saver-watch.js: nothing typed, clicked or moved for some minutes) hides the tab bar and the
-// panes and shows it. It draws a donut tumbling in characters (donut.js). A click on it or any
+// panes and shows it. It draws the selected donut or koi scene in characters. A click on it or any
 // key wakes: the work area comes back and the pane that had the keyboard (shared
 // "black-sun.saver".back) has it again.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, layout, theme, shared, checking } from "herdr";
 import { frame, colors } from "./donut.js";
+import { createKoi, colors as koiColors } from "./koi.js";
 
 const HIDE = ["top", "work-body"]; // what the screensaver takes the place of
 function find(node, id) {
@@ -18,6 +19,7 @@ function find(node, id) {
 export default class Saver extends View {
   init(_props, cx) {
     this.size = null;
+    this.koi = createKoi();
     this.shown = false;
     this.started = Date.now();
     this.frames = 0;
@@ -27,7 +29,7 @@ export default class Saver extends View {
     // wakes instead of typing somewhere unseen.
     cx.timer.every(85, (cx) => {
       const node = find(layout(), "saver"), shown = !!node && !node.hidden;
-      if (shown && !this.shown) { this.started = Date.now(); this.frames = 0; }
+      if (shown && !this.shown) { this.started = Date.now(); this.frames = 0; this.koi = createKoi(); }
       this.shown = shown;
       if (!shown) return;
       if (this.frames++ % 12 === 0) this.handle.focus();
@@ -54,17 +56,21 @@ export default class Saver extends View {
     if (!this.size) return root;
     // Characters as big as leave about 40 rows; a monospace glyph is 0.6em wide. Menlo: a font
     // with no ligatures, which would pull "==" and "~~" out of their cells.
-    const fs = Math.max(11, Math.min(18, this.size.height / (36 * 1.2))), cell = fs * 0.6, lh = fs * 1.2;
+    const koi = shared("black-sun.settings")?.saverKind === "koi";
+    const fs = koi ? Math.max(8, Math.min(11, this.size.height / 84)) : Math.max(11, Math.min(18, this.size.height / (36 * 1.2)));
+    const cell = fs * 0.6, lh = fs * 1.2;
     const W = Math.max(20, Math.floor(this.size.width / cell)), H = Math.max(10, Math.floor(this.size.height / lh));
     this.palette = this.paletteOf === t.background ? this.palette : colors(t.background);
     this.paletteOf = t.background;
-    const rows = frame(W, H, cell / lh, (Date.now() - this.started) / 1000);
+    const elapsed = (Date.now() - this.started) / 1000;
+    const rows = koi ? this.koi.frame(W, H, cell / lh, elapsed) : frame(W, H, cell / lh, elapsed);
+    const palette = koi ? koiColors() : this.palette;
     return root.child(v_flex().flex_none().w(W * cell).font_family("Menlo").text_size(fs).line_height(`${lh.toFixed(2)}px`)
       .children(rows.map((runs) => h_flex().flex_none().h(lh)
         .children(runs.flatMap((r) => [
           ...(r.skip ? [div().w(r.skip * cell).flex_none()] : []),
           // One cell per character: a run drawn as one text would drift off the grid.
-          ...[...r.text].map((ch) => div().w(cell).flex_none().text_center().text_color(this.palette[r.color]).child(ch)),
+          ...[...r.text].map((ch) => div().w(cell).flex_none().text_center().text_color(palette[r.color]).child(ch)),
         ])))));
   }
 }
