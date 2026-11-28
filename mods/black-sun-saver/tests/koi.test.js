@@ -23,3 +23,19 @@ test('four koi render bounded runs and animate at different aspect ratios', () =
     assert.ok(count > 30);
   }
 });
+
+test('koi rise and sink through the depth colors, and the prompt sits on the second-to-last row', () => {
+  const pond = createKoi(), palette = colors('#101214');
+  assert.ok(palette.every((c) => /^#[0-9a-f]{6}$/.test(c)));
+  const FISH_COLORS = 7 * 5 * 10; // depth bands x materials x levels
+  const count = (rows, band) => rows.flat().filter((run) => Math.floor(run.color / 50) === band).length;
+  let rows = pond.frame(240, 90, .5, 0);
+  assert.ok(rows.flat().some((run) => run.color < FISH_COLORS));
+  assert.ok(count(rows, 0) > 0, 'one starts at the surface');
+  assert.ok(count(rows, 6) > 0, 'one starts at the bottom');
+  for (let t = .04; t <= 10; t += .04) rows = pond.frame(240, 90, .5, t);
+  assert.equal(count(rows, 0), 0, 'ten seconds later the first has sunk');
+  assert.ok(count(rows, 4) > 0, 'and the last has risen halfway');
+  const prompt = rows[88].map((run) => ' '.repeat(run.skip) + run.text).join('');
+  assert.ok(prompt.startsWith('  ~/pond $ ./koi'));
+});

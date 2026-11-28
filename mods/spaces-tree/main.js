@@ -1300,6 +1300,11 @@ export default class Spaces extends View {
             openSettings(Array.isArray(size) && size[0] > 0 && size[1] > 0 ? size : [640, 760]);
           })
           .child(svg("mods/workspace-chrome/settings.svg").size(13))))
+        .when(!collapsed, el => el.child(div().id("bs-start-screensaver").size(26).flex_none().flex().items_center().justify_center().rounded(6)
+          .text_color(t.muted).cursor_pointer()
+          .hover(s => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Start screensaver")
+          .on_click(() => run("black-sun-brand.saver")).child("◐")))
         // + starts a new space: the "new" dialog asks what with, a terminal or an agent.
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .tooltip("New space")

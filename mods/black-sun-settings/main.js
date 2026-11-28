@@ -321,9 +321,10 @@ export default class BlackSunSettings extends View {
     return [
       row("tag-style", "Show a space's tag as", "Its name is in the tag's color; with it a colored square before the name, or the whole row in the color",
         choiceOf("tag-style-c", [["square", "Square"], ["row", "Row"]], tags.style, (v) => put(setStyle(tagState(shared(TAGS)), v)))),
-      ...(tags.tags.length ? [row("tag-default", "New spaces start with", null,
-        choiceOf("tag-default-c", [["", "No tag"], ...tags.tags.map((x) => [x.id, [...tagName(x)].slice(0, 14).join("")])], tags.default ?? "",
-          (v) => put(setDefault(tagState(shared(TAGS)), v || null))))] : []),
+      ...(tags.tags.length ? [v_flex().id("tag-default").w_full().min_w(0).px(14).py(5).gap(8)
+        .child(div().text_size(ts(12.8)).text_color(t.foreground).child("New spaces start with"))
+        .child(choiceOf("tag-default-c", [["", "No tag"], ...tags.tags.map((x) => [x.id, [...tagName(x)].slice(0, 14).join("")])], tags.default ?? "",
+          (v) => put(setDefault(tagState(shared(TAGS)), v || null)), true))] : []),
       ...tags.tags.map(tagRow),
       row("tag-add", tags.tags.length ? `${tags.tags.length} tag${tags.tags.length === 1 ? "" : "s"}` : "No tags yet",
         "Pick a space's color in its right-click menu; a name here shows when you hover that color",
@@ -481,8 +482,10 @@ export default class BlackSunSettings extends View {
         .child(btn("up", "+", value < hi));
     };
     // One of a few: [value, label] pairs.
-    const choiceOf = (id, options, current, put) => h_flex().flex_none().rounded(6).border(1).border_color(t.border).bg(t.raised).p(2).gap(2)
-      .children(options.map(([v, text]) => div().id(`${id}-${v}`).px(8).h(20).flex().items_center().rounded(4).text_size(ts(12)).cursor_pointer()
+    const choiceOf = (id, options, current, put, wrap = false) => h_flex().flex_none()
+      .when(wrap, (el) => el.w_full().min_w(0).flex_wrap())
+      .rounded(6).border(1).border_color(t.border).bg(t.raised).p(2).gap(2)
+      .children(options.map(([v, text]) => div().id(`${id}-${v}`).flex_none().whitespace_nowrap().px(8).h(20).flex().items_center().rounded(4).text_size(ts(12)).cursor_pointer()
         .text_color(v === current ? t.foreground : t.muted)
         .when(v === current, (el) => el.bg(t.selected))
         .when(v !== current, (el) => el.hover((st) => st.bg(t.hover)))
@@ -541,7 +544,7 @@ export default class BlackSunSettings extends View {
       .child(heading("SCREENSAVER"))
       .child(row("saver", "Show a screensaver when idle", "The selected character scene takes over the work area; a click on it or any key brings your terminals back",
         toggle("saver-t", s.saver, () => this.set({ saver: !s.saver }))))
-      .child(row("saver-kind", "Scene", "Donut or four koi swimming at different depths",
+      .child(row("saver-kind", "Scene", "Donut or a pond of four koi at different depths",
         choiceOf("saver-kind-c", [["donut", "Donut"], ["koi", "Koi"]], s.saverKind, (v) => this.set({ saverKind: v }))))
       .child(row("saver-after", "Start after", "Minutes with nothing typed, clicked or moved, anywhere on this Mac",
         choice("saver-after-c", SAVER_MINUTES, s.saverMinutes, (v) => this.set({ saverMinutes: v }))))
