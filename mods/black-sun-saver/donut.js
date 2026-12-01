@@ -18,21 +18,32 @@ const mul = (a, b) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3] * b
 // Light from the upper left, in front (the camera looks along +z).
 const LX = -0.5, LY = 0.66, LZ = -0.56;
 
+// Sample the surface once; resampling it with trigonometry on every render exceeds
+// Herdr's frame deadline. The display grid is bounded to match this mesh's density.
+const NP = 144, NT = 48;
+const SURFACE = new Float32Array(NP * NT * 6);
+for (let i = 0; i < NP; i++) {
+  const ph = i / NP * Math.PI * 2, cp = Math.cos(ph), sp = Math.sin(ph);
+  for (let j = 0; j < NT; j++) {
+    const th = j / NT * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
+    const k = (i * NT + j) * 6, c = 0.82 + 0.36 * ct;
+    SURFACE.set([c * cp, 0.36 * st, c * sp, ct * cp, st, ct * sp], k);
+  }
+}
+
 // One frame, W x H cells, each `aspect` as wide as it is tall, at time t (seconds).
 // Rows of runs: [{ skip, text, color }], color = hue step * LEVELS + brightness level;
 // `skip` is how many empty cells come before the run.
 export function frame(W, H, aspect, t) {
   const n = W * H, lum = new Float32Array(n), hue = new Float32Array(n), zb = new Float32Array(n);
-  const K2 = 4, K1 = K2 * (H / 2) * 0.6, res = K1 / K2;
-  const m = mul(axisRot(1, 1, 0.35, t * 0.8), rot(1.15, 0)), R1 = 0.36, R2 = 0.82;
-  const steps = (len) => Math.max(8, Math.ceil(len * res / aspect * 2.4));
-  const np = steps(2 * Math.PI * (R1 + R2)), nt = steps(2 * Math.PI * R1) + 4;
-  for (let i = 0; i < np; i++) {
-    const ph = (i / np) * Math.PI * 2, cp = Math.cos(ph), sp = Math.sin(ph);
+  const K2 = 4, K1 = K2 * (Math.min(H, W * aspect) / 2) * 0.6;
+  const m = mul(axisRot(1, 1, 0.35, t * 0.8), rot(1.15, 0));
+  for (let i = 0; i < NP; i++) {
+    const ph = (i / NP) * Math.PI * 2;
     const h = 0.5 + 0.5 * Math.sin(ph + t * 0.6);
-    for (let j = 0; j < nt; j++) {
-      const th = (j / nt) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
-      const c = R2 + R1 * ct, x = c * cp, y = R1 * st, z = c * sp, nx = ct * cp, ny = st, nz = ct * sp;
+    for (let j = 0; j < NT; j++) {
+      const p = (i * NT + j) * 6;
+      const x = SURFACE[p], y = SURFACE[p + 1], z = SURFACE[p + 2], nx = SURFACE[p + 3], ny = SURFACE[p + 4], nz = SURFACE[p + 5];
       const X = m[0] * x + m[1] * y + m[2] * z, Y = m[3] * x + m[4] * y + m[5] * z, Z = m[6] * x + m[7] * y + m[8] * z;
       const ooz = 1 / (Z + K2), fx = W / 2 + K1 * X * ooz / aspect, fy = H / 2 - K1 * Y * ooz;
       if (fx < 0 || fy < 0 || fx >= W || fy >= H) continue;

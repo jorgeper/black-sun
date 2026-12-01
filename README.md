@@ -42,6 +42,8 @@ It reads every file first, adds the layout and its mods next to yours (yours sta
 
 For the hotkeys, open black-sun's settings (the gear in the Spaces header) and click **Add missing keys**, or add them yourself ([see below](#hotkeys-in-keysjson)).
 
+Do this on each computer, including after updating an existing install: hotkeys are local and installing the layout does not configure them. Without black-sun's bindings, ⌘N still runs Herdr's own **New space**, rather than **Add to space**, and ⌘S may do nothing.
+
 ## What black-sun gives you
 
 ### Spaces, agents and terminals
@@ -125,7 +127,7 @@ The gear in the Spaces header opens a window you can drag, with − and + to mak
 - **Yolo mode:** start every new Claude Code and Codex agent without permission prompts (Codex also without its sandbox).
 - **Agent names:** name agents after their titles or not, how many words go on a sidebar row (3–8) and on a tab (2–4), and whether Haiku shortens long tab names or words are simply cut.
 - **Usage:** how often Claude and Fable usage refreshes (1, 5, 15 or 30 minutes).
-- **Screensaver:** on or off, how long with nothing typed, clicked or moved before it starts (1 to 30 minutes, 5 by default), and a preview. A donut tumbling in characters takes over the work area; a click on it or any key brings your terminals back.
+- **Screensaver:** on or off, how long with nothing typed, clicked or moved before it starts (1 to 30 minutes, 5 by default), a choice of Donut or Koi, and a preview. The selected character animation takes over the work area; a click on it or any key brings your terminals back. Koi use smaller characters for more detail, with a zoom-aware grid that stays bounded on large displays.
 - **Hotkeys:** which black-sun hotkeys are set, with a button that adds the missing ones to `keys.json`.
 - A link to Herdr's own Settings → Look for fonts and sizes.
 
@@ -196,6 +198,8 @@ Details for agents (and for rebuilding it) are in [RECIPE.md](RECIPE.md).
 ## Updating
 
 Replace `layouts/black-sun.json` and the fourteen folders under `mods/` with the latest from this repo.
+
+Keep your own `settings.json` and `keys.json`. Open black-sun's settings → **Add missing keys** on each computer to configure any missing layout shortcuts; it preserves custom bindings and reports conflicts. Check that ⌘N opens **Add to space** and ⌘S opens **New space**.
 
 ## License
 

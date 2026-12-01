@@ -19,6 +19,16 @@ test("it turns: two moments differ", () => {
   assert.notDeepEqual(frame(60, 28, 0.5, 1), frame(60, 28, 0.5, 2));
 });
 
+test("the donut fits portrait windows instead of being clipped at the sides", () => {
+  for (const time of [0, 1, 3, 8]) {
+    const rows = frame(54, 40, 0.5, time);
+    for (const runs of rows.filter((row) => row.length)) {
+      assert.ok(runs[0].skip > 0);
+      assert.ok(runs.reduce((width, run) => width + run.skip + run.text.length, 0) < 54);
+    }
+  }
+});
+
 test("colors: one per hue and level, as hex", () => {
   const c = colors("#17191d");
   assert.equal(c.length, HUES * LEVELS);

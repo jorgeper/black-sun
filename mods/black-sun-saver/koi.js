@@ -33,6 +33,7 @@ const REACH = 2.7; // local length the spine covers, nose (x = 1.06) to tail tip
 const PEC_X = .44, PEC_Y = .2; // where the pectoral fins join the body
 
 const sin = Math.sin, cos = Math.cos, PI = Math.PI;
+const SAMPLE = 2; // The bounded character grid does not need sub-cell surface density.
 
 // Smooth 2D value noise, 0..1, for the color patches.
 function hash(i, j, seed) {
@@ -63,11 +64,11 @@ function buildFish(id) {
   }
 
   // Body: the upper half of elliptical sections, flatter at the head.
-  for (let u = .004; u < .999; u += .0082) {
+  for (let u = .004; u < .999; u += .0082 * SAMPLE) {
     const x = -.95 + u * 1.9, w = halfWidth(u) * GIRTH[id];
     const dw = GIRTH[id] * (halfWidth(Math.min(.999, u + .004)) - halfWidth(Math.max(.001, u - .004))) / (.008 * 1.9);
     const tall = (u > .8 ? .66 : .8) * w;
-    for (let a = .04; a < PI - .03; a += .07) {
+    for (let a = .04; a < PI - .03; a += .07 * SAMPLE) {
       const q = cos(a), y = w * q, z = tall * sin(a);
       const large = noise(u * 4.4, q * 1.5 + id * 9, id), small = noise(u * 9, q * 3.2 + id * 5, id + 7);
       let material = 0;
@@ -82,8 +83,8 @@ function buildFish(id) {
   }
 
   // Tail: a forked fan of rays that thins out toward the tips.
-  for (let s = .02; s < 1; s += .026)
-    for (let v = -1; v <= 1; v += .045) {
+  for (let s = .02; s < 1; s += .026 * SAMPLE)
+    for (let v = -1; v <= 1; v += .045 * SAMPLE) {
       const length = .54 * (.66 + .34 * Math.pow(Math.abs(v), 1.4)), angle = v * .5;
       const tone = (1 - .5 * s) * (.72 + .28 * Math.abs(cos(v * 13)));
       add(-.93 - s * length * cos(angle), s * length * sin(angle), .02 - .03 * s, .1, .45 * sin(v * 26), 1, FIN, tone);
@@ -91,15 +92,15 @@ function buildFish(id) {
 
   // Pectoral fins: fans swept back from behind the head (they paddle), and a smaller pelvic pair.
   for (const side of [-1, 1]) {
-    for (let s = .03; s < 1; s += .045)
-      for (let v = 0; v <= 1; v += .045) {
+    for (let s = .03; s < 1; s += .045 * SAMPLE)
+      for (let v = 0; v <= 1; v += .045 * SAMPLE) {
         const length = .36 * (.7 + .3 * sin(PI * v)), angle = .3 + v * 1.05;
         const tone = (1 - .48 * s) * (.7 + .3 * Math.abs(cos(v * 11)));
         add(PEC_X - s * length * cos(angle), side * (PEC_Y + s * length * sin(angle)), .03 - .05 * s,
           .15, side * .4 * sin(v * 22), 1, FIN, tone, side < 0 ? 1 : 2);
       }
-    for (let s = .05; s < 1; s += .07)
-      for (let v = 0; v <= 1; v += .09) {
+    for (let s = .05; s < 1; s += .07 * SAMPLE)
+      for (let v = 0; v <= 1; v += .09 * SAMPLE) {
         const angle = .35 + v * .8;
         add(-.22 - s * .2 * cos(angle), side * (.16 + s * .2 * sin(angle)), .01, .1, side * .3, 1, FIN, (1 - .6 * s) * .8);
       }
@@ -117,6 +118,8 @@ function buildFish(id) {
   return { points: new Float32Array(data), parts: new Uint8Array(parts) };
 }
 
+const CLOUDS = Array.from({ length: FISH }, (_, id) => buildFish(id));
+
 export function createKoi() {
   let previousTime = 0, nextRipple = 2;
   const ripples = [];
@@ -132,7 +135,7 @@ export function createKoi() {
       history: Array.from({ length: 200 }, (_, j) => ({ x: x - j * .018 * cos(heading), y: y - j * .018 * sin(heading) })),
     };
   });
-  const clouds = swimmers.map((_, id) => buildFish(id));
+  const clouds = CLOUDS;
   const spineX = new Float32Array(SPINE + 1), spineY = new Float32Array(SPINE + 1);
   const spineCos = new Float32Array(SPINE + 1), spineSin = new Float32Array(SPINE + 1);
   const wave = new Float32Array(SPINE + 1), slope = new Float32Array(SPINE + 1);

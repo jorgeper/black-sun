@@ -39,3 +39,10 @@ test('koi rise and sink through the depth colors, and the prompt sits on the sec
   const prompt = rows[88].map((run) => ' '.repeat(run.skip) + run.text).join('');
   assert.ok(prompt.startsWith('  ~/pond $ ./koi'));
 });
+
+test('ponds share only immutable surface data, not simulation state', () => {
+  const first = createKoi(), second = createKoi();
+  const before = second.frame(100, 60, .5, 0);
+  first.frame(180, 90, .5, 20);
+  assert.deepEqual(second.frame(100, 60, .5, 0), before);
+});
