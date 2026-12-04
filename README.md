@@ -57,6 +57,7 @@ Do this on each computer, including after updating an existing install: hotkeys 
 - **Drag an agent or terminal to reorder or move it.** Dropped on another row of its space it lands above or below that row (a line shows where). Dropped on another space's box it moves there, still running, as a new tab of that space (between spaces of the same machine).
 - **Sort a space.** The sort button on a space's header sorts its rows once: by most recent activity, by type (Claude, Codex, terminals…), or by type and then recent. You can still drag them afterwards.
 - **Context used.** A Claude Code or Codex agent's row shows how full its context is, as a percentage that goes from green through amber to red.
+- **Flag agents.** Right-click an agent and choose **Flag agent** to give its sidebar row a flag and a bold name. Flag as many as you like. Flags survive restarts. Choose **Unflag agent** to clear one.
 - **Archive.** Right-click a row and choose **Archive** to hide it in its space; it keeps running. A space's right-click menu has **Show archived (N)** / **Hide archived**; archived rows show dimmed, and **Unarchive** brings one back.
 - **Spaces that stay.** Closing a space's last terminal or agent leaves the space, empty, and asks whether to close it too (Enter closes it, Esc keeps it).
 - **Drag a space to reorder.** The space goes faint, a small card follows the pointer, and a slot with its name shows where it will land: above or below the space you're over.
@@ -94,7 +95,7 @@ A row near the bottom of the sidebar holds three things side by side: **Skills N
 
 ### Menus and hotkeys
 
-- **Right-click an agent:** Rename, Auto-name, Auto-name all, Open in Finder, Add to (or Remove from) grid view, and Close (the whole tab when the agent is alone in it, otherwise just its pane).
+- **Right-click an agent:** Rename, Flag or Unflag agent, Auto-name, Auto-name all, Open in Finder, Add to (or Remove from) grid view, and Close (the whole tab when the agent is alone in it, otherwise just its pane).
 - **Right-click a space:** New space, Add to space (both open the "new" dialog), Rename, worktrees, add all of its terminals to grid view, a row of the palette's colors that tags the space (its name takes the color; the hollow square clears it), and Remove.
 
 | Hotkey | Does |
@@ -148,7 +149,7 @@ The rest is Herdr's own: panes as cards (with square corners here), Files and Ch
 | `side-by-side` | Grid view: the Grid and Arrange buttons at the end of the tab bar, the bar above the grid with a tab per terminal, each card's title bar when titles are on each card, and the arrange view. |
 | `spaces-tree` | Herdr's spaces list with each space in a box, its agents and plain terminals inside. The focused one is tinted in the highlight color. Each agent row shows the ⌘-number of its tab and, at its right end, its status character or how long it has been resting. Each agent gets two names from the same title, in kebab-case: up to 5 words on its sidebar row, 2–3 on its tab (the Agents list shows the tab's). A just-started agent shows `<new>` in both until it says what it's doing. Right-click an agent for **Rename** (⌘R, F2), **Auto-name** (⌘⇧R), which names both after what its session is doing now, or **Auto-name all** (⌘⇧A) for every agent at once. A name you type shows in both. **Open in Finder** (⌘⇧F) shows the folder the agent is in. |
 | `agents-list` | Herdr's Agents list, behind the sidebar's Spaces \| Agents switch. In layouts without the switch, a chevron in its header folds it down to the header. |
-| `sidebar-menu` | The sidebar's right-click menus, drawn like Herdr's own. An agent's: Rename, Auto-name, Auto-name all, Open in Finder, grid view, Archive, Close. A space's: New space, Add to space, Rename, worktrees, grid view, Show or Hide archived, its tag (by color), Remove. Also the menu behind a space's sort button. |
+| `sidebar-menu` | The sidebar's right-click menus, drawn like Herdr's own. An agent's: Rename, Flag or Unflag agent, Auto-name, Auto-name all, Open in Finder, grid view, Archive, Close. A space's: New space, Add to space, Rename, worktrees, grid view, Show or Hide archived, its tag (by color), Remove. Also the menu behind a space's sort button. |
 | `black-sun-settings` | The settings window behind the Spaces header's gear. Themes, color palettes and space tags are chosen and made here. |
 | `weekly-usage` | Weekly limits used for Claude, Fable and Codex: percentages in the tools row, and bars with time to reset underneath when opened. |
 

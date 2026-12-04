@@ -21,6 +21,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, agents, panes, spaces, shared, setShared } from "herdr";
 import { spaceItems, sortItems, besideItems, besideWith } from "./model.js";
 import { KEY as ARCHIVED, archive, isArchived, show as showArchived, isShown as showsArchived } from "./archive.js";
+import { FLAGS, flagged, toggleFlag } from "./flags.js";
 import { KEY as TAGS, COLORS, normalize as tagState, tagOf, tagName, assign, assignSlot } from "./tags.js";
 
 // The selected palette's colors (black-sun-settings keeps them in shared "black-sun.palettes").
@@ -72,6 +73,9 @@ function agentItems(target) {
     // black-sun's rename dialog (black-sun-rename), which keeps the name in kebab-case.
     { label: "Rename", icon: "mods/workspace-chrome/square-pen.svg", key: shortcut("spaces-tree.rename"), on: true,
       go: () => rename("tab", target.tab) },
+    { label: flagged(shared(FLAGS), target?.terminal) ? "Unflag agent" : "Flag agent",
+      icon: "mods/sidebar-menu/flag.svg", key: "", on: !!a,
+      go: () => setShared(FLAGS, toggleFlag(shared(FLAGS), target.terminal)) },
     { label: "Auto-name", icon: "mods/sidebar-menu/sparkles.svg", key: shortcut("spaces-tree.auto-name"), on: nameable,
       tip: nameable ? "Name it after what its session is doing now" : "Claude Code and Codex agents on this computer only",
       go: () => setShared("agent-names.request", { terminal: target.terminal, at: Date.now() }) },

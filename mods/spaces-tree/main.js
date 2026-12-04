@@ -36,6 +36,7 @@ import { DRAG, half, landing, tabIndex } from "./reorder.js";
 import { dropTarget, newTabId, labelArgs, parked, carryOver, tabRef } from "./move.js";
 import { sortTabs, moves as sortMoves } from "./sort.js";
 import { KEY as ARCHIVED, visible as unarchived, isArchived, prune as pruneArchived } from "./archive.js";
+import { FLAGS, flagged } from "./flags.js";
 import { SCRIPT as CONTEXT_SCRIPT, parse as parseContext, contextColor } from "./context.js";
 import { KEY as TAGS, normalize as tagState, tagOf, tagName, tagNew, ink } from "./tags.js";
 import { inStack, viewSwitch } from "./view-switch.js";
@@ -597,6 +598,7 @@ export default class Spaces extends View {
     const behind = layers({ focused: here, tag, highlight: hl ?? t.muted, status: a.status, opts });
     const index = this.numbers?.get(a.tab);
     const since = this.changed?.[a.address]?.at;
+    const marked = flagged(shared(FLAGS), a.address);
     return h_flex()
       .id(`space-agent-${a.address}`)
       // The same room on both sides, so the focused row's tint sits evenly around its text.
@@ -641,10 +643,11 @@ export default class Spaces extends View {
         props: { kind: "agent", target: { terminal: a.address, tab: a.tab, pane: a.pane } } }))
       .child(div().w(10).flex_none().text_size(ts(11.5)).text_right().text_color(t.muted).child(index && index <= 9 ? String(index) : ""))
       .when(Boolean(pic), (el) => el.child(pic))
+      .when(marked, (el) => el.child(svg("mods/sidebar-menu/flag.svg").size(12).flex_none().text_color(t.ansi3 ?? t.accent).tooltip("Flagged agent")))
       // The name: a long one is cut short, so the time and the status at the right always show.
       // The name fades with age as its time does (times.js): full while it works, needs you or has
       // the keyboard; done and idle ones from the text color down to dim by a day.
-      .child(div().flex_shrink(1).min_w(0).truncate().tooltip(this.labels.get(a.address)).text_color(this.nameColor(t, a, here, since, idle)).child(this.labels.get(a.address)))
+      .child(div().flex_shrink(1).min_w(0).truncate().tooltip(this.labels.get(a.address)).text_color(marked ? t.foreground : this.nameColor(t, a, here, since, idle)).when(marked, (el) => el.font_bold()).child(this.labels.get(a.address)))
       .child(div().flex_1().min_w(0))
       // How full its context is: green, toward red as it fills (context.js).
       .when(this.context?.has(a.address), (el) => el.child(this.contextMark(t, this.context.get(a.address))))
