@@ -1,8 +1,9 @@
 // Usage limits as four bars: Claude (all models), Fable and Codex for the week, and Copilot for
 // the month. Claude's come from the same endpoint Claude Code's /usage reads, using Claude
-// Code's own login from the macOS keychain; the token stays inside the shell
-// command and is never kept here. Codex's come from its newest session log. Copilot's are its
-// premium requests, from the endpoint Copilot itself reads, through the GitHub CLI's login.
+// Code's own login (the macOS keychain, or ~/.claude/.credentials.json on Windows and Linux:
+// login.js); the token stays inside the shell command and is never kept here. Codex's come from
+// its newest session log. Copilot's are its premium requests, from the endpoint Copilot itself
+// reads, through the GitHub CLI's login.
 //
 // Two copies in the layout. The one with props {head: true} sits in the sidebar's "tools" row:
 // it fetches, puts the readings in shared state, and shows the four percentages and a chevron
@@ -11,6 +12,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { ts } from "./textsize.js";
+import { CLAUDE_SH } from "./login.js";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, layout, shared, setShared, run, props, openOverlay, focused } from "herdr";
 
@@ -50,19 +52,13 @@ function toggleCompact() {
 const claudeEvery = () => ([1, 5, 15, 30].includes(shared("black-sun.settings")?.usageMinutes) ? shared("black-sun.settings").usageMinutes : 5) * 60000;
 const CODEX_EVERY = 60000;
 
-const CLAUDE_SH = `
-cred=$(security find-generic-password -s "Claude Code-credentials" -w 2>/dev/null) || { echo '{"error":"no Claude Code login in the keychain"}'; exit 0; }
-tok=$(printf '%s' "$cred" | /usr/bin/python3 -c 'import sys,json; print(json.load(sys.stdin)["claudeAiOauth"]["accessToken"])' 2>/dev/null)
-[ -n "$tok" ] || { echo '{"error":"could not read the Claude Code login"}'; exit 0; }
-curl -s --max-time 20 https://api.anthropic.com/api/oauth/usage -H "Authorization: Bearer $tok" -H "anthropic-beta: oauth-2025-04-20"
-`;
-
 // Copilot's premium requests this month. Only the quota comes back, never the login. A Mac app's
-// PATH leaves out Homebrew, where gh usually is.
+// PATH leaves out Homebrew, where gh usually is. The endpoint has no leading slash: Git Bash on
+// Windows would turn "/copilot_internal/user" into a file path.
 const COPILOT_SH = `
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 command -v gh >/dev/null || { echo '{"error":"the GitHub CLI (gh) is not installed"}'; exit 0; }
-gh api /copilot_internal/user --jq '{premium: .quota_snapshots.premium_interactions, reset: .quota_reset_date}' 2>/dev/null \
+gh api copilot_internal/user --jq '{premium: .quota_snapshots.premium_interactions, reset: .quota_reset_date}' 2>/dev/null \
   || echo '{"error":"gh could not read the Copilot quota (is gh signed in?)"}'
 `;
 
