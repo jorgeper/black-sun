@@ -1,7 +1,7 @@
 // Run: node --test mods/spaces-tree/tests/*.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parse, claudeWindow, contextColor, modelName, modelLabel } from "../context.js";
+import { parse, claudeWindow, contextColor, modelName, modelLabel, modelSlot } from "../context.js";
 import { mix } from "../times.js";
 
 test("Claude: input plus cache reads and writes, over its window", () => {
@@ -69,4 +69,18 @@ test("contextColor: green when low, red when full, blended between", () => {
   assert.equal(contextColor(60, g, a, r, mix), a);
   assert.equal(contextColor(95, g, a, r, mix), r);
   assert.equal(contextColor(45, g, a, r, mix), mix(g, a, 0.5));
+});
+
+test("model pill: each family has its own place in the palette, whatever the version or effort", () => {
+  const slots = ["Fable 5.2 medium", "Opus 5.5 high", "Sonnet 5.5", "Haiku 5.5 low", "gpt-5.2-codex high"].map((l) => modelSlot(l, 12));
+  assert.equal(new Set(slots).size, 5);
+  assert.equal(modelSlot("Opus 5.5 high", 12), modelSlot("Opus 4.1", 12));
+  assert.equal(modelSlot("gpt-5.2-codex", 12), modelSlot("gpt-6 high", 12));
+});
+
+test("model pill: an unknown family always lands on the same color, inside the palette", () => {
+  const s = modelSlot("mystery-1 medium", 12);
+  assert.equal(s, modelSlot("mystery-1 low", 12));
+  assert.ok(Number.isInteger(s) && s >= 0 && s < 12);
+  assert.ok(modelSlot("Fable 5.2", 4) < 4);
 });

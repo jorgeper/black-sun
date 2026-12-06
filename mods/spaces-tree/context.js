@@ -55,6 +55,17 @@ export function modelLabel(model, effort) {
   return name ? (effort ? `${name} ${effort}` : name) : null;
 }
 
+// The model's pill: which of the palette's `count` colors a label ("Opus 5.5 medium") is drawn in.
+// One color per family, the same for every version and effort; a family not listed here gets a
+// color from its name, always the same one.
+const FAMILY_SLOT = { fable: 7, opus: 4, sonnet: 0, haiku: 2, gpt: 1, codex: 1 };
+export function modelSlot(label, count) {
+  const family = /^[a-z]+/.exec(String(label ?? "").toLowerCase())?.[0] ?? "";
+  let slot = FAMILY_SLOT[family];
+  if (slot === undefined) { slot = 0; for (const ch of family) slot = (slot * 31 + ch.charCodeAt(0)) >>> 0; }
+  return count > 0 ? slot % count : 0;
+}
+
 const num = (fields, key) => {
   const m = new RegExp(`"${key}":(\\d+)`).exec(fields);
   return m ? Number(m[1]) : null;

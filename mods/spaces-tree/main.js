@@ -37,8 +37,8 @@ import { dropTarget, newTabId, labelArgs, parked, carryOver, tabRef } from "./mo
 import { sortTabs, moves as sortMoves } from "./sort.js";
 import { KEY as ARCHIVED, visible as unarchived, isArchived, prune as pruneArchived } from "./archive.js";
 import { FLAGS, flagged } from "./flags.js";
-import { SCRIPT as CONTEXT_SCRIPT, parse as parseContext, contextColor } from "./context.js";
-import { KEY as TAGS, normalize as tagState, tagOf, tagName, tagNew, ink } from "./tags.js";
+import { SCRIPT as CONTEXT_SCRIPT, parse as parseContext, contextColor, modelSlot } from "./context.js";
+import { KEY as TAGS, COLORS as TAG_COLORS, normalize as tagState, tagOf, tagName, tagNew, ink } from "./tags.js";
 import { inStack, viewSwitch } from "./view-switch.js";
 
 function find(node, id) {
@@ -650,10 +650,15 @@ export default class Spaces extends View {
       // The name fades with age as its time does (times.js): full while it works, needs you or has
       // the keyboard; done and idle ones from the text color down to dim by a day.
       .child(div().flex_shrink(1).min_w(0).truncate().tooltip(this.labels.get(a.address)).text_color(marked ? t.foreground : this.nameColor(t, a, here, since, idle)).when(marked, (el) => el.font_bold()).child(this.labels.get(a.address)))
-      // Its model and effort, small and gray after the name: "(Opus 5.5 medium)". It gives up
-      // its room before the name does.
-      .when(this.models?.has(a.address), (el) => el.child(div().flex_shrink(4).min_w(0).truncate().text_size(ts(10.5)).text_color(t.dim)
-        .tooltip(`Model: ${this.models.get(a.address)}`).child(`(${this.models.get(a.address)})`)))
+      // Its model and effort after the name, as a small pill: "Opus 5.5 medium", in the model
+      // family's color from the selected palette (context.js modelSlot), on a tint of it. It gives
+      // up its room before the name does. Smaller than the name under every theme, Black Sun TUI
+      // included (the one text that doesn't follow its one-size rule): 8.5 to the name's 12.5.
+      .when(this.models?.has(a.address), (el) => {
+        const label = this.models.get(a.address), color = this.modelColor(label);
+        return el.child(div().flex_shrink(4).min_w(0).truncate().px(6).rounded(8).bg(color + "2b").text_size(ts(12.5) * (8.5 / 12.5)).text_color(color)
+          .tooltip(`Model: ${label}`).child(label));
+      })
       .child(div().flex_1().min_w(0))
       // How full its context is: green, toward red as it fills (context.js).
       .when(this.context?.has(a.address), (el) => el.child(this.contextMark(t, this.context.get(a.address))))
@@ -667,6 +672,15 @@ export default class Spaces extends View {
         : div().flex_none().min_w(18).text_right().text_size(ts(10))
           // Newer times brighter: from near the names' color down to dim by a day (times.js).
           .text_color(since ? ageColor(Date.now() - since, mix(t.dim, t.background, 0.35), mix(t.dim, t.foreground, 0.85)) : t.dim).child(since ? duration(Date.now() - since) : ""));
+  }
+
+  // The color of a model's pill: the selected palette's ("black-sun.palettes"), or the first
+  // palette's when there is none.
+  modelColor(label) {
+    const state = shared("black-sun.palettes");
+    const colors = state?.palettes?.find((p) => p.id === state.current)?.colors;
+    const list = Array.isArray(colors) && colors.length ? colors : TAG_COLORS;
+    return list[modelSlot(label, list.length)];
   }
 
   // An agent's context use, as a percent in a color from green to red.
