@@ -173,6 +173,8 @@ export default class Spaces extends View {
     // How full each Claude Code and Codex agent's context is (context.js): address -> percent,
     // read from their logs on each machine every 20 s.
     this.context = new Map();
+    // The model and effort each one's last reply used, the same way: address -> "Opus 5.5 medium".
+    this.models = new Map();
     if (!checking()) cx.spawn(async (cx) => {
       for (;;) {
         try { await this.readContext(); cx.notify(); } catch {}
@@ -648,6 +650,10 @@ export default class Spaces extends View {
       // The name fades with age as its time does (times.js): full while it works, needs you or has
       // the keyboard; done and idle ones from the text color down to dim by a day.
       .child(div().flex_shrink(1).min_w(0).truncate().tooltip(this.labels.get(a.address)).text_color(marked ? t.foreground : this.nameColor(t, a, here, since, idle)).when(marked, (el) => el.font_bold()).child(this.labels.get(a.address)))
+      // Its model and effort, small and gray after the name: "(Opus 5.5 medium)". It gives up
+      // its room before the name does.
+      .when(this.models?.has(a.address), (el) => el.child(div().flex_shrink(4).min_w(0).truncate().text_size(ts(10.5)).text_color(t.dim)
+        .tooltip(`Model: ${this.models.get(a.address)}`).child(`(${this.models.get(a.address)})`)))
       .child(div().flex_1().min_w(0))
       // How full its context is: green, toward red as it fills (context.js).
       .when(this.context?.has(a.address), (el) => el.child(this.contextMark(t, this.context.get(a.address))))
@@ -1081,7 +1087,8 @@ export default class Spaces extends View {
   }
 
   // Reads every machine's Claude Code and Codex logs (context.js) for how full each agent's
-  // context is. A Codex agent is known by its folder, so two in one folder show nothing.
+  // context is, and its model and effort. A Codex agent is known by its folder, so two in one
+  // folder show nothing.
   async readContext() {
     const all = agents().filter((a) => ["claude", "codex"].includes(a.program?.key));
     const ps = panes();
@@ -1092,22 +1099,33 @@ export default class Spaces extends View {
       if (!by.has(m)) by.set(m, []);
       by.get(m).push(a);
     }
-    const next = new Map();
+    const next = new Map(), models = new Map();
     await Promise.all([...by].map(async ([machine, list]) => {
       const r = await exec("sh", ["-c", CONTEXT_SCRIPT], { on: machine, timeout: 20000 }).catch(() => null);
-      if (!r || r.code !== 0) { for (const a of list) if (this.context.has(a.address)) next.set(a.address, this.context.get(a.address)); return; }
-      const { claude, codex } = parseContext(r.stdout);
+      if (!r || r.code !== 0) {
+        for (const a of list) {
+          if (this.context.has(a.address)) next.set(a.address, this.context.get(a.address));
+          if (this.models.has(a.address)) models.set(a.address, this.models.get(a.address));
+        }
+        return;
+      }
+      const { claude, codex, claudeModel, codexModel } = parseContext(r.stdout);
       for (const a of list) {
         const id = a.address.split("/").pop();
-        if (a.program.key === "claude" && claude.has(id)) next.set(a.address, claude.get(id));
+        if (a.program.key === "claude") {
+          if (claude.has(id)) next.set(a.address, claude.get(id));
+          if (claudeModel.has(id)) models.set(a.address, claudeModel.get(id));
+        }
         if (a.program.key === "codex") {
           const at = cwd(a);
           const twins = list.filter((x) => x.program.key === "codex" && cwd(x) === at).length;
           if (at && twins === 1 && codex.has(at)) next.set(a.address, codex.get(at));
+          if (at && twins === 1 && codexModel.has(at)) models.set(a.address, codexModel.get(at));
         }
       }
     }));
     this.context = next;
+    this.models = models;
   }
 
   // Sorts a space's agents and terminals once (sort.js), by moving its tabs: "recent" by the time

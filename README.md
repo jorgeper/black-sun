@@ -57,6 +57,7 @@ Do this on each computer, including after updating an existing install: hotkeys 
 - **Drag an agent or terminal to reorder or move it.** Dropped on another row of its space it lands above or below that row (a line shows where). Dropped on another space's box it moves there, still running, as a new tab of that space (between spaces of the same machine).
 - **Sort a space.** The sort button on a space's header sorts its rows once: by most recent activity, by type (Claude, Codex, terminals…), or by type and then recent. You can still drag them afterwards.
 - **Context used.** A Claude Code or Codex agent's row shows how full its context is, as a percentage that goes from green through amber to red.
+- **Model and effort.** After a Claude Code or Codex agent's name, in small gray type: the model and effort its last reply used, such as `(Opus 5.5 medium)`. On a narrow sidebar it is cut short before the name is.
 - **Flag agents.** Right-click an agent and choose **Flag agent** to give its sidebar row a flag and a bold name. Flag as many as you like. Flags survive restarts. Choose **Unflag agent** to clear one.
 - **Archive.** Right-click a row and choose **Archive** to hide it in its space; it keeps running. A space's right-click menu has **Show archived (N)** / **Hide archived**; archived rows show dimmed, and **Unarchive** brings one back.
 - **Spaces that stay.** Closing a space's last terminal or agent leaves the space, empty, and asks whether to close it too (Enter closes it, Esc keeps it).
@@ -87,11 +88,11 @@ Do this on each computer, including after updating an existing install: hotkeys 
 
 ### Skills, MCP servers and usage
 
-A row near the bottom of the sidebar holds three things side by side: **Skills N**, **MCP N** and the week's usage as three percentages. On the narrow rail they stack: ◆, ⬡ and three thin bars, one under the other.
+A row near the bottom of the sidebar holds three things side by side: **Skills N**, **MCP N** and usage as four percentages. On the narrow rail they stack: ◆, ⬡ and four thin bars, one under the other.
 
 - **Skills N** opens a dialog with the skills a Claude agent has loaded, grouped by where they come from: this project, yours, your claude.ai account, each plugin, and built in. The project's `.agents/skills` (which Codex reads) is a group of its own. A dropdown switches agents. A Codex or other agent shows the `.agents/skills` folders it can read; **Global** shows everything installed, without duplicates. A skill's or plugin's **ⓘ** shows its kind, source, location on disk, description, and how to update or remove it.
 - **MCP N** does the same for MCP servers: which connected and which failed (a red dot, all the way up the tree), the tools each one gave the agent, and its instructions. A server's **ⓘ** shows its status or error and how to fix it, and its config with every secret value hidden.
-- **Weekly usage** for Claude, Fable and Codex: the percentages in the row, colored green, amber or red. Its chevron opens bars underneath with when each limit resets, in a full view (one row each) or a compact one (one line), with a refresh button.
+- **Usage** for Claude, Fable and Codex (weekly limits) and Copilot (premium requests this month): the percentages in the row, colored green, amber or red. Its chevron opens bars underneath with when each limit resets, in a full view (one row each) or a compact one (one line), with a refresh button.
 
 ### Menus and hotkeys
 
@@ -151,14 +152,14 @@ The rest is Herdr's own: panes as cards (with square corners here), Files and Ch
 | `agents-list` | Herdr's Agents list, behind the sidebar's Spaces \| Agents switch. In layouts without the switch, a chevron in its header folds it down to the header. |
 | `sidebar-menu` | The sidebar's right-click menus, drawn like Herdr's own. An agent's: Rename, Flag or Unflag agent, Auto-name, Auto-name all, Open in Finder, grid view, Archive, Close. A space's: New space, Add to space, Rename, worktrees, grid view, Show or Hide archived, its tag (by color), Remove. Also the menu behind a space's sort button. |
 | `black-sun-settings` | The settings window behind the Spaces header's gear. Themes, color palettes and space tags are chosen and made here. |
-| `weekly-usage` | Weekly limits used for Claude, Fable and Codex: percentages in the tools row, and bars with time to reset underneath when opened. |
+| `weekly-usage` | Limits used: Claude, Fable and Codex for the week, Copilot's premium requests for the month. Percentages in the tools row, and bars with time to reset underneath when opened. |
 
 ## What it reads and runs
 
-- `weekly-usage` reads your Claude Code login from the macOS keychain to call Anthropic's usage endpoint (the token never leaves the shell command), and reads your newest Codex session log.
+- `weekly-usage` reads your Claude Code login from the macOS keychain to call Anthropic's usage endpoint (the token never leaves the shell command), and reads your newest Codex session log. For Copilot it runs `gh api /copilot_internal/user` with the GitHub CLI's own login (the endpoint Copilot reads its quota from; GitHub does not document it) and keeps only the premium-request quota and its reset date. Without `gh`, or signed out, the Copilot bar says so in its tooltip.
 - `skill-tree` reads Claude Code's session files and skill folders under `~/.claude`, shared skills under `~/.agents/skills` and each agent's `<folder>/.agents/skills`, and runs `ps` to match each session to its Herdr terminal. It never writes anything and never runs the update or remove commands it shows; Reveal just runs `open -R`.
 - `spaces-tree`'s **Auto-name** reads the end of that agent's session log (Claude Code's under `~/.claude/projects`, or the newest Codex log for that folder under `~/.codex/sessions`), takes up to 4,000 characters of what was said (no tool output), and asks Claude Haiku for a title with `claude -p`, using your own Claude Code login, for Codex agents too. It runs only when you ask, and changes nothing but the tab's name. To keep tab names short, a title longer than a tab allows (3 words by default) is also shortened by Haiku when it first appears; only the title is sent (no conversation). Settings can turn that off, or turn off naming after titles altogether.
-- `spaces-tree`'s context percentages come from a small `sh` script run every 20 seconds on each machine that has agents: it reads Claude Code's session files under `~/.claude/sessions` (never the `.key` files) and the last usage line of each session's log, the newest Codex logs under `~/.codex/sessions`, and runs `ps` to match a session to its Herdr terminal. Only terminal ids, folders, model names and token counts come back; nothing is written or sent anywhere.
+- `spaces-tree`'s context percentages come from a small `sh` script run every 20 seconds on each machine that has agents: it reads Claude Code's session files under `~/.claude/sessions` (never the `.key` files) and the last usage line of each session's log, the newest Codex logs under `~/.codex/sessions`, and runs `ps` to match a session to its Herdr terminal. Only terminal ids, folders, model names, reasoning effort and token counts come back; nothing is written or sent anywhere.
 - `black-sun-brand` runs `ioreg -c IOHIDSystem` every 5 seconds while the screensaver is on in settings, to read how long the Mac has been idle. `black-sun-saver` reads nothing outside Herdr.
 - `spaces-tree`'s **Open in Finder** runs `open <folder>` on the agent's current folder, only when you ask.
 - `black-sun-new` asks Herdr which agents are installed, and runs `osascript` to show Finder's folder picker only when you click **Choose another folder…**. The folders you pick are kept in Herdr's shared state, so they're offered first next time.

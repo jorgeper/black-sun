@@ -1,10 +1,11 @@
-// Weekly usage limits as three bars: Claude (all models), Fable, and Codex.
-// Claude's come from the same endpoint Claude Code's /usage reads, using Claude
+// Usage limits as four bars: Claude (all models), Fable and Codex for the week, and Copilot for
+// the month. Claude's come from the same endpoint Claude Code's /usage reads, using Claude
 // Code's own login from the macOS keychain; the token stays inside the shell
-// command and is never kept here. Codex's come from its newest session log.
+// command and is never kept here. Codex's come from its newest session log. Copilot's are its
+// premium requests, from the endpoint Copilot itself reads, through the GitHub CLI's login.
 //
 // Two copies in the layout. The one with props {head: true} sits in the sidebar's "tools" row:
-// it fetches, puts the readings in shared state, and shows the three percentages and a chevron
+// it fetches, puts the readings in shared state, and shows the four percentages and a chevron
 // that opens the other copy, the "usage" block under the row, which draws the bars (full rows,
 // or compact: one line). While the bars are open, the head shows refresh and the view switch.
 
@@ -24,12 +25,12 @@ function find(node, id) {
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
 // On the rail, when the usage bars' block is open at its full height, this block draws skills, MCP and the bars one under the other, and the tools row above it stays empty.
-const railStack = () => { const n = find(layout(), "usage"); return !!n && !n.hidden && (n.size?.px ?? 0) >= 84; };
+const railStack = () => { const n = find(layout(), "usage"); return !!n && !n.hidden && (n.size?.px ?? 0) >= FULL; };
 
 // The bars' block, and its height for each view.
 const BLOCK = "usage";
 const COMPACT = 48;
-const FULL = 84;
+const FULL = 108;
 const COMPACT_KEY = "weekly-usage.compact";
 const READINGS_KEY = "weekly-usage.readings";
 const isCompact = () => shared(COMPACT_KEY) === true;
@@ -45,7 +46,7 @@ function toggleCompact() {
   run("layout.resize", { id: BLOCK, px: openHeight() });
 }
 
-// Claude and Fable refresh every black-sun setting "usageMinutes" (1, 5, 15 or 30; default 5).
+// Claude, Fable and Copilot refresh every black-sun setting "usageMinutes" (1, 5, 15 or 30; default 5).
 const claudeEvery = () => ([1, 5, 15, 30].includes(shared("black-sun.settings")?.usageMinutes) ? shared("black-sun.settings").usageMinutes : 5) * 60000;
 const CODEX_EVERY = 60000;
 
@@ -54,6 +55,15 @@ cred=$(security find-generic-password -s "Claude Code-credentials" -w 2>/dev/nul
 tok=$(printf '%s' "$cred" | /usr/bin/python3 -c 'import sys,json; print(json.load(sys.stdin)["claudeAiOauth"]["accessToken"])' 2>/dev/null)
 [ -n "$tok" ] || { echo '{"error":"could not read the Claude Code login"}'; exit 0; }
 curl -s --max-time 20 https://api.anthropic.com/api/oauth/usage -H "Authorization: Bearer $tok" -H "anthropic-beta: oauth-2025-04-20"
+`;
+
+// Copilot's premium requests this month. Only the quota comes back, never the login. A Mac app's
+// PATH leaves out Homebrew, where gh usually is.
+const COPILOT_SH = `
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+command -v gh >/dev/null || { echo '{"error":"the GitHub CLI (gh) is not installed"}'; exit 0; }
+gh api /copilot_internal/user --jq '{premium: .quota_snapshots.premium_interactions, reset: .quota_reset_date}' 2>/dev/null \
+  || echo '{"error":"gh could not read the Copilot quota (is gh signed in?)"}'
 `;
 
 // The last rate-limit reading in the newest Codex session that has one.
@@ -76,7 +86,7 @@ export default class UsageBars extends View {
   init(_props, cx) {
     this.head = !!props()?.head;
     // name -> { percent, resets (ms), error }
-    this.bars = { claude: null, fable: null, codex: null };
+    this.bars = { claude: null, fable: null, codex: null, copilot: null };
     // The head fetches; so does a lone bars block (a layout without the head).
     this.fetches = this.head || !find(layout(), "usage-head");
     if (!this.head) {
@@ -86,7 +96,11 @@ export default class UsageBars extends View {
     if (!this.fetches) return;
     this.refreshClaude(cx);
     this.refreshCodex(cx);
-    cx.timer.every(30000, (cx) => { if (Date.now() - (this.claudeAt ?? 0) >= claudeEvery()) this.refreshClaude(cx); });
+    this.refreshCopilot(cx);
+    cx.timer.every(30000, (cx) => {
+      if (Date.now() - (this.claudeAt ?? 0) >= claudeEvery()) this.refreshClaude(cx);
+      if (Date.now() - (this.copilotAt ?? 0) >= claudeEvery()) this.refreshCopilot(cx);
+    });
     cx.timer.every(CODEX_EVERY, (cx) => this.refreshCodex(cx));
   }
 
@@ -97,12 +111,37 @@ export default class UsageBars extends View {
   readings() {
     if (this.fetches) return this.bars;
     const r = shared(READINGS_KEY);
-    return r && typeof r === "object" ? r : { claude: null, fable: null, codex: null };
+    return r && typeof r === "object" ? r : { claude: null, fable: null, codex: null, copilot: null };
   }
 
   refresh(cx) {
     this.refreshClaude(cx);
     this.refreshCodex(cx);
+    this.refreshCopilot(cx);
+  }
+
+  refreshCopilot(cx) {
+    if (this.copilotBusy) return;
+    this.copilotBusy = true;
+    this.copilotAt = Date.now();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("sh", ["-c", COPILOT_SH], { timeout: 30000 });
+        const j = JSON.parse(r.stdout);
+        if (j.error) throw new Error(j.error);
+        if (!j.premium) throw new Error("Copilot reported no premium request quota");
+        // The month ends at the start of the reset day, in UTC.
+        const resets = j.reset ? Date.parse(`${j.reset}T00:00:00Z`) : null;
+        this.bars.copilot = j.premium.unlimited
+          ? { percent: 0, resets, period: "month", unlimited: true }
+          : { percent: 100 - (j.premium.percent_remaining ?? 100), resets, period: "month" };
+      } catch (e) {
+        this.bars.copilot = { ...(this.bars.copilot ?? {}), error: String(e.message ?? e) };
+      }
+      this.copilotBusy = false;
+      this.publish();
+      cx.notify();
+    });
   }
 
   refreshClaude(cx) {
@@ -161,7 +200,7 @@ export default class UsageBars extends View {
     const p = Math.max(0, Math.min(100, Math.round(b?.percent ?? 0)));
     const known = !!b && b.percent != null;
     const tip = [
-      `${label}: ${known ? `${p}% of the weekly limit used` : "no reading yet"}`,
+      `${label}: ${!known ? "no reading yet" : b.unlimited ? "unlimited" : `${p}% of the ${b.period === "month" ? "monthly premium requests" : "weekly limit"} used`}`,
       b?.resets ? `resets ${new Date(b.resets).toLocaleString()}` : null,
       b?.error ? `last refresh failed: ${b.error}` : null,
     ].filter(Boolean).join("\n");
@@ -182,14 +221,14 @@ export default class UsageBars extends View {
       .hover((s) => s.bg(t.hover))
       .tooltip(tip)
       // Wide enough for "Claude" in a monospace UI font (Black Sun TUI), on one line.
-      .child(div().w(52).flex_none().truncate().text_size(ts(12)).text_color(t.muted).child(label))
+      .child(div().w(58).flex_none().truncate().text_size(ts(12)).text_color(t.muted).child(label))
       .child(div().flex_1().h(6).rounded(3).bg(t.raised)
         .child(div().h_full().rounded(3).w(`${p}%`).bg(known ? this.color(t, p) : t.dim)))
       .child(div().w(32).flex_none().text_right().text_size(ts(11.5)).text_color(b?.error ? t.dim : t.foreground).child(known ? `${p}%` : "–"))
       .child(div().w(44).flex_none().text_right().text_size(ts(11)).text_color(t.dim).child(resets));
   }
 
-  // Compact: the three side by side, label and percent over a thin bar.
+  // Compact: the four side by side, label and percent over a thin bar.
   cell(t, id, label, b) {
     const { p, known, tip } = this.reading(label, b);
     return v_flex()
@@ -209,7 +248,7 @@ export default class UsageBars extends View {
         .child(div().h_full().rounded(2).w(`${p}%`).bg(known ? this.color(t, p) : t.dim)));
   }
 
-  // The rail: three thin bars, details in their tooltips.
+  // The rail: four thin bars, details in their tooltips.
   thin(t, id, label, b) {
     const { p, known, tip } = this.reading(label, b);
     return div().id(`usage-${id}`).w(20).h(4).rounded(2).bg(t.raised)
@@ -246,7 +285,7 @@ export default class UsageBars extends View {
           return div().text_color(known ? this.color(t, p) : t.dim).child(known ? `${p}%` : "–");
         }))))
       .when(open, (el) => el.child(div().flex_1())
-        .child(this.button(t, "usage-refresh", "Refresh weekly usage", (_e, cx) => this.refresh(cx), svg("mods/weekly-usage/refresh.svg").size(13)))
+        .child(this.button(t, "usage-refresh", "Refresh usage", (_e, cx) => this.refresh(cx), svg("mods/weekly-usage/refresh.svg").size(13)))
         .child(this.button(t, "usage-compact", isCompact() ? "Full view: one row each" : "Compact view: one line", () => toggleCompact(),
           svg(`mods/weekly-usage/${isCompact() ? "chevrons-up-down" : "chevrons-down-up"}.svg`).size(13))))
       .child(chevron);
@@ -255,7 +294,7 @@ export default class UsageBars extends View {
   render() {
     const t = theme();
     const now = Date.now();
-    const rows = [["claude", "Claude"], ["fable", "Fable"], ["codex", "Codex"]];
+    const rows = [["claude", "Claude"], ["fable", "Fable"], ["codex", "Codex"], ["copilot", "Copilot"]];
     const bars = this.readings();
     if (this.head) return this.renderHead(t, rows, bars);
     const base = v_flex().size_full().min_h(0).bg(t.chrome);
