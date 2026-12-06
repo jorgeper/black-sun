@@ -15,34 +15,21 @@ function find(node, id) {
   return null;
 }
 
-// The layout's name as two words (a gap of three cells between them) in block letters (figlet's "pagga" font without its dotted
-// ground), colored left to right from the sun's violet halo to hot pink.
-const ART = [
-  "█▀▄ █   █▀█ █▀▀ █ █   █▀▀ █ █ █▀█",
-  "█▀▄ █   █▀█ █   █▀▄   ▀▀█ █ █ █ █",
-  "▀▀  ▀▀▀ ▀ ▀ ▀▀▀ ▀ ▀   ▀▀▀ ▀▀▀ ▀ ▀",
-];
-const COLS = Math.max(...ART.map((l) => l.length));
-const FROM = [0x70, 0x64, 0xce], TO = [0xea, 0x4c, 0x8c]; // violet to hot pink
-// Under Black Sun TUI (black-sun-settings' theme in the terminal's own colors) the name goes
-// from the terminal's violet to its pink instead (ANSI 5 to 1), as the rest of the window does.
-const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-const ends = (t) => (settings()?.theme === "black-sun-tui" && t?.ansi5 && t?.ansi1 ? [rgbOf(t.ansi5), rgbOf(t.ansi1)] : [FROM, TO]);
-const hex = (n) => Math.round(n).toString(16).padStart(2, "0");
-const gradient = ([from, to], f) => "#" + from.map((v, j) => hex(v + (to[j] - v) * f)).join("");
-// A monospace glyph is about 0.6em wide: the art is as big as the room left in the row allows,
-// and no taller than the bar. Line height 1, so one line's blocks meet the next's.
-function artName(font, room, t) {
-  const pair = ends(t);
-  // 0.8: a little smaller than the room allows, so the name sits calmly in the bar.
-  const size = Math.max(4, 0.8 * Math.min(12, room / (COLS * 0.6), 40 / ART.length));
-  const cell = size * 0.6;
-  // pt(4): the font's blocks sit high in their line, so this centers the name in the bar.
-  return v_flex().flex_none().pt(4).font_family(font).text_size(size).line_height(`${size.toFixed(2)}px`)
-    .children(ART.map((line) => h_flex().flex_none()
-      .children([...line.padEnd(COLS)].map((ch, c) => div().w(cell).flex_none()
-        .text_color(gradient(pair, c / (COLS - 1)))
-        .child(ch === " " ? " " : ch)))));
+// The layout's name as a path at a shell prompt: "~/" dimmed, "black-sun" in the text color, and
+// a block cursor (it does not blink). The cursor is hot pink; under Black Sun TUI
+// (black-sun-settings' theme in the terminal's own colors) the terminal's pink (ANSI 1), as the
+// rest of the window is.
+const HOME = "~/", NAME = "black-sun";
+const PINK = "#ea4c8c";
+const pink = (t) => (settings()?.theme === "black-sun-tui" && t?.ansi1 ? t.ansi1 : PINK);
+// A monospace glyph is about 0.6em wide: the name is as big as the room left in the row allows
+// (the cursor and its gap take about one more glyph), and no bigger than 21.
+function promptName(font, room, t) {
+  const size = Math.max(6, Math.min(21, room / ((HOME.length + NAME.length + 1) * 0.6)));
+  return h_flex().flex_none().items_center().font_family(font).text_size(size).line_height(`${size.toFixed(2)}px`).text_color(t.foreground)
+    .child(div().flex_none().text_color(t.dim).child(HOME))
+    .child(div().flex_none().whitespace_nowrap().child(NAME))
+    .child(div().flex_none().ml(size * 0.14).w(size * 0.58).h(size * 1.1).bg(pink(t)));
 }
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -120,13 +107,13 @@ export default class WorkspaceChrome extends View {
         .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
     }
     const lights = window()?.platform === "macos" && !window()?.fullscreen && !collapsed;
-    // Room for the art: the sidebar less the padding, the toggle button and the gaps.
+    // Room for the name: the sidebar less the padding, the toggle button and the gaps.
     const room = (find(layout(), "sidebar")?.size?.px ?? 268) - (lights ? 76 : 14) - 10 - 26 - 4 - 4;
     return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 14).pr(10).gap(4).items_center().text_size(ts(13.5))
       .when(lights, el => el.pl(76))
       .when(!collapsed, el => el.child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden()
         // The layout's name, in the terminals' own font.
-        .child(artName(settings().font_family ?? "JetBrains Mono", room, t))))
+        .child(promptName(settings().font_family ?? "JetBrains Mono", room, t))))
       // On the macOS rail the traffic lights fill the row; the agents list's » unfolds it.
       .when(!(collapsed && window()?.platform === "macos"), el => el.child(this.button("sidebar-toggle", svg("mods/black-sun-brand/sidebar.svg").size(15), toggleSidebar)));
   }

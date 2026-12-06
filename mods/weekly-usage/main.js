@@ -220,8 +220,10 @@ export default class UsageBars extends View {
       .child(div().w(58).flex_none().truncate().text_size(ts(12)).text_color(t.muted).child(label))
       .child(div().flex_1().h(6).rounded(3).bg(t.raised)
         .child(div().h_full().rounded(3).w(`${p}%`).bg(known ? this.color(t, p) : t.dim)))
-      .child(div().w(32).flex_none().text_right().text_size(ts(11.5)).text_color(b?.error ? t.dim : t.foreground).child(known ? `${p}%` : "–"))
-      .child(div().w(44).flex_none().text_right().text_size(ts(11)).text_color(t.dim).child(resets));
+      // Wide enough for "100%" and "25d 19h" in the size they are drawn at (a character of the
+      // interface's monospace font is 0.6 of its size), so neither wraps onto the row below.
+      .child(div().w(Math.max(32, Math.ceil(ts(11.5) * 0.6 * 4) + 2)).flex_none().whitespace_nowrap().text_right().text_size(ts(11.5)).text_color(b?.error ? t.dim : t.foreground).child(known ? `${p}%` : "–"))
+      .child(div().w(Math.max(44, Math.ceil(ts(11) * 0.6 * 7) + 2)).flex_none().whitespace_nowrap().text_right().text_size(ts(11)).text_color(t.dim).child(resets));
   }
 
   // Compact: the four side by side, label and percent over a thin bar.
