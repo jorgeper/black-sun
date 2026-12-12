@@ -7,7 +7,8 @@
 // and Remove. Each shows the key keys.json binds to it.
 // An agent's menu: Rename asks for the agent's tab's name; Auto-name asks
 // spaces-tree to name it from what its session is doing (shared "agent-names.request"), and
-// Auto-name all every agent it can. Open in Finder asks spaces-tree to show the folder the agent
+// Auto-name all every agent it can; Name after issue (per agent, on or off) asks it the same way
+// to name the agent after its worktree's issue. Open in Finder asks spaces-tree to show the folder the agent
 // is in (shared "black-sun.finder"; agents on this computer only). Close closes the agent (its tab, or its pane when it shares one).
 // "Add to grid view" puts the agent's terminal in black-sun's grid view (shared
 // "black-sun.sbs" = { on, root, ... }, see the side-by-side mod), at its right
@@ -82,6 +83,12 @@ function agentItems(target) {
     { label: "Auto-name all", icon: "mods/sidebar-menu/sparkles.svg", key: shortcut("spaces-tree.auto-name-all"), on: true,
       tip: "Name every Claude Code and Codex agent after what it's doing now",
       go: () => setShared("agent-names.request", { all: true, at: Date.now() }) },
+    // Per agent: on, its name is the title of the issue its worktree is working on (the branch
+    // work/<number>-<words> says which), as the Claude Code status line shows it; off, its own
+    // title again. spaces-tree says whether it is on (target.issue) and does the naming.
+    { label: target?.issue ? "Stop naming after issue" : "Name after issue", icon: "mods/workspace-chrome/git-branch.svg", key: "", on: !!target?.terminal,
+      tip: target?.issue ? "Back to the name its own title gives it" : "Name it after the issue its worktree is working on (branch work/<number>-…)",
+      go: () => setShared("agent-names.request", { terminal: target.terminal, issue: !target.issue, at: Date.now() }) },
     { label: "Open in Finder", icon: "mods/workspace-chrome/folder.svg", key: shortcut("spaces-tree.open-finder"), on: local,
       tip: local ? "Show the folder this agent is in" : "Agents on this computer only",
       go: () => setShared("black-sun.finder", { terminal: target.terminal, at: Date.now() }) },

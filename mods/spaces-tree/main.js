@@ -26,8 +26,8 @@ import { ts } from "./textsize.js";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, focused, run, checking, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand, notify, knownAgents } from "herdr";
 import { openSettings } from "./open-settings.js";
-import { syncTargets, shortTitle, rowLabel, nameable, nameOptions, kebab, NEW } from "./names.js";
-import { autoName, shortenTitle } from "./autoname.js";
+import { syncTargets, shortTitle, rowLabel, nameable, nameOptions, kebab, issueNamed, NEW } from "./names.js";
+import { autoName, issueName, shortenTitle } from "./autoname.js";
 import { duration, track, ageColor, mix } from "./times.js";
 import { layers, glowing, wash } from "./fade.js";
 import { mode as numberMode, numbers, go } from "./numbers.js";
@@ -310,6 +310,36 @@ export default class Spaces extends View {
     return failed;
   }
 
+  // The agent menu's "Name after issue", per agent: on, its tab and row take the title of the
+  // issue its worktree is working on (autoname.js issueName) and keep it, as an Auto-name is kept;
+  // off, the tab goes back to no name, so sync names it after the agent's title again.
+  setIssueName(a, on, cx) {
+    const given = this.namesGiven();
+    if (!on) {
+      if (given[a.tab]?.by !== "issue") return;
+      delete given[a.tab];
+      this.saveNames();
+      run("tab.rename", { id: a.tab, name: "" });
+      cx.notify();
+      return;
+    }
+    if (this.naming.has(a.address)) return;
+    const label = this.labels?.get(a.address) ?? a.program?.name ?? "this agent";
+    this.naming.add(a.address);
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const { row, tab, issue } = await issueName(a, nameOptions(shared("black-sun.settings")));
+        this.namesGiven()[a.tab] = { tab, row, by: "issue", issue };
+        this.saveNames();
+      } catch (e) {
+        notify({ level: "error", title: `Couldn't name ${label} after its issue`, body: String(e?.message ?? e) });
+      }
+      this.naming.delete(a.address);
+      cx.notify();
+    });
+  }
+
   // One run per agent; a failure says why in a toast.
   startAutoName(a, cx) {
     if (this.naming.has(a.address)) return;
@@ -357,7 +387,10 @@ export default class Spaces extends View {
     if (req?.at > this.request) {
       this.request = req.at;
       const a = !req.all && agents().find((x) => x.address === req.terminal);
-      if (req.all) this.startAutoNameAll(cx);
+      // `issue`: Name after issue, turned on (true) or off (false) for that agent or terminal.
+      const row = typeof req.issue === "boolean" && [...(this.byspace?.values() ?? [])].flat().find((x) => x.address === req.terminal);
+      if (typeof req.issue === "boolean") { if (row) this.setIssueName(row, req.issue, cx); }
+      else if (req.all) this.startAutoNameAll(cx);
       else if (a) this.startAutoName(a, cx);
     }
     const finder = shared("black-sun.finder");
@@ -641,8 +674,9 @@ export default class Spaces extends View {
       })
       .when(Boolean(line), (el) => el.child(div().absolute().left(0).right(0).h(2).bg(t.accent)
         .when(line === "top", (d) => d.top(-4)).when(line === "bottom", (d) => d.bottom(-4))))
-      .on_mouse_down("right", () => openOverlay({ mod: "sidebar-menu", kind: "popup", width: 230, height: 270,
-        props: { kind: "agent", target: { terminal: a.address, tab: a.tab, pane: a.pane } } }))
+      // `issue`: whether it is named after its issue now, so the menu offers to stop.
+      .on_mouse_down("right", () => openOverlay({ mod: "sidebar-menu", kind: "popup", width: 230, height: 304,
+        props: { kind: "agent", target: { terminal: a.address, tab: a.tab, pane: a.pane, issue: issueNamed(this.tabsById?.get(a.tab), this.namesGiven()[a.tab]) } } }))
       .child(div().w(10).flex_none().text_size(ts(11.5)).text_right().text_color(t.muted).child(index && index <= 9 ? String(index) : ""))
       .when(Boolean(pic), (el) => el.child(pic))
       .when(marked, (el) => el.child(svg("mods/sidebar-menu/flag.svg").size(12).flex_none().text_color(t.ansi3 ?? t.accent).tooltip("Flagged agent")))

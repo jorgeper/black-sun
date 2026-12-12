@@ -1,7 +1,7 @@
 // Run: node --test mods/spaces-tree/tests/*.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { telling, syncTargets, shortTitle, claudeExcerpt, codexExcerpt, cleanTitle, namePair, rowLabel, nameable, NEW } from "../names.js";
+import { telling, syncTargets, shortTitle, claudeExcerpt, codexExcerpt, cleanTitle, namePair, rowLabel, nameable, issueNumbers, issuePair, issueNamed, NEW } from "../names.js";
 
 const claude = { key: "claude", name: "Claude Code" };
 const ag = (o) => ({ address: "t1", tab: "tab1", title: "", program: claude, ...o });
@@ -136,6 +136,33 @@ test("namePair reads Haiku's two lines: a row name (5 words) and a tab name (3),
   assert.deepEqual(namePair("Row: Agent rename menu with hotkeys\nTab: Agent rename menu\n"), { row: "agent-rename-menu-with-hotkeys", tab: "agent-rename-menu" });
   assert.deepEqual(namePair("Building the MCP servers dialog for Herdr"), { row: "building-mcp-servers-dialog-herdr", tab: "building-mcp-servers" });
   assert.equal(namePair(""), null);
+});
+
+test("issueNumbers: the numbers a work/ branch starts with, none for any other branch", () => {
+  assert.deepEqual(issueNumbers("work/180-security-review"), ["180"]);
+  assert.deepEqual(issueNumbers("work/21-22-themes"), ["21", "22"]);
+  assert.deepEqual(issueNumbers("work/themes"), []);
+  assert.deepEqual(issueNumbers("180-security-review"), []);
+  assert.deepEqual(issueNumbers(null), []);
+});
+
+test("issuePair: the issue's number and its title's first words, a row name (5 words) and a tab name (3)", () => {
+  assert.deepEqual(issuePair("180", "Deep security review of daemon: runs on a home PC under the user's account"),
+    { row: "180-deep-security-review-of-daemon", tab: "180-deep-security-review" });
+  assert.deepEqual(issuePair("7", "Fix the flaky login tests in CI", { rowWords: 4, tabWords: 2 }), { row: "7-fix-flaky-login-tests", tab: "7-fix-flaky" });
+  assert.deepEqual(issuePair("9", "???"), { row: "9", tab: "9" });
+});
+
+test("Name after issue: on while the tab carries the name it gave; sync and the row leave it alone", () => {
+  const g = { tab: "180-deep-security-review", row: "180-deep-security-review-of-daemon", by: "issue", issue: "180" };
+  const named = { id: "a", named: true, name: g.tab };
+  assert.equal(issueNamed(named, g), true);
+  assert.equal(issueNamed({ id: "a", named: true, name: "my-own-name" }, g), false);
+  assert.equal(issueNamed(named, { ...g, by: "auto" }), false);
+  assert.equal(issueNamed(named, undefined), false);
+  const a = ag({ tab: "a", title: "Some long agent title here" });
+  assert.deepEqual(syncTargets([a], [named], { a: g }), []);
+  assert.equal(rowLabel(a, named, g), g.row);
 });
 
 test("rowLabel: the row name while the tab still carries the tab name we gave it, else as before but at most 5 words", () => {

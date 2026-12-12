@@ -103,7 +103,7 @@ function behind(e, on, hl, tag) {
 }
 
 // A terminal's right-click menu (sidebar-menu's): rename, close, and take out of grid view.
-const menu = (e) => openOverlay({ mod: "sidebar-menu", kind: "popup", width: 230, height: 270, props: { kind: "agent", target: { terminal: e.terminal, tab: e.tab, pane: e.pane } } });
+const menu = (e) => openOverlay({ mod: "sidebar-menu", kind: "popup", width: 230, height: 304, props: { kind: "agent", target: { terminal: e.terminal, tab: e.tab, pane: e.pane } } });
 
 export default class SideBySide extends View {
   init(_props, cx) {

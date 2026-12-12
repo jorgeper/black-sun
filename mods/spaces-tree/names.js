@@ -34,7 +34,7 @@ const STATUS = /^(action required|working|thinking|running|waiting|ready|idle|do
 
 // Each tab can carry a pair of names (`given`: tab id -> { tab, row, by }): a short one on the
 // tab (TAB_WORDS) and a longer one for its sidebar row (ROW_WORDS). `by` is "sync" or "auto"
-// (Auto-name). The row shows `row` while the tab still carries `tab`; a person's rename shows the
+// (Auto-name) or "issue" (Name after issue, kept per agent). The row shows `row` while the tab still carries `tab`; a person's rename shows the
 // same name in both.
 
 // A just-started agent's name on its tab and row, until it says what it's doing.
@@ -179,6 +179,27 @@ export function namePair(raw, { rowWords = ROW_WORDS, tabWords = TAB_WORDS } = {
   const row = cleanTitle(lines[0], rowWords);
   if (!row) return null;
   return { row: dashed(row), tab: dashed((lines[1] && cleanTitle(lines[1], tabWords)) || shortTitle(row, tabWords)) };
+}
+
+// The issues a worktree's branch is working on: "work/<numbers>-<words>" (work/180-security-review,
+// work/21-22-themes), as the Claude Code status line reads it. None for any other branch.
+export function issueNumbers(branch) {
+  const m = /^work\/((?:\d+-)+)/.exec(String(branch ?? ""));
+  return m ? m[1].match(/\d+/g) : [];
+}
+
+// "Name after issue": issue `n`'s title as { row, tab }, each the number then the title's first
+// words (what comes before a ": " when there is one), in kebab-case: "180-deep-security-review".
+export function issuePair(n, title, { rowWords = ROW_WORDS, tabWords = TAB_WORDS } = {}) {
+  const head = String(title ?? "").split(/:\s/)[0];
+  const part = (max) => [String(n), kebab(shortTitle(head, max) ?? "")].filter(Boolean).join("-");
+  return { row: part(rowWords), tab: part(tabWords) };
+}
+
+// Whether a tab is named after its issue now: "Name after issue" named it and it still carries
+// that name (a person's rename, or a reset, ends it).
+export function issueNamed(tab, given) {
+  return given?.by === "issue" && !!tab?.named && tab.name === given.tab;
 }
 
 // An agent row's name: the row name while its tab still carries the tab name we gave it; else

@@ -1,13 +1,14 @@
-// Also shortens an agent's own title to a tab name for spaces-tree's sync (shortenTitle).
+// Also shortens an agent's own title to a tab name for spaces-tree's sync (shortenTitle), and
+// names an agent after its worktree's issue (issueName, below).
 // Auto-name: a short title for what an agent's session is doing now, from the end of its own
 // log, by Claude Haiku (`claude -p`, the person's own login), set as its tab's name.
 // Reads: ~/.claude/sessions/<pid>.json (never the .key files beside them) and `ps eww` of those
 // pids, keeping only HC_TERMINAL_ID; the tail of that session's log; for Codex, the newest
 // ~/.codex/sessions rollout whose folder is the agent's. Sends at most 4,000 characters of what
 // was said (no tool output) to Anthropic. Writes nothing but the tab's name.
-import { exec, readTextFile, home, agents, panes, run } from "herdr";
+import { exec, hc, readTextFile, home, agents, panes, run } from "herdr";
 import { readdir } from "fs/promises";
-import { claudeExcerpt, codexExcerpt, cleanTitle, shortTitle, namePair, namePrompt, shortenPrompt, TAB_WORDS } from "./names.js";
+import { claudeExcerpt, codexExcerpt, cleanTitle, shortTitle, namePair, namePrompt, shortenPrompt, TAB_WORDS, issueNumbers, issuePair } from "./names.js";
 
 // The prompts (with black-sun's word limits) are names.js's namePrompt and shortenPrompt.
 
@@ -65,6 +66,33 @@ async function codexLog(cwd) {
     if (m && m[1] === cwd) return path;
   }
   return null;
+}
+
+// Name after issue: names `a` after the issue its worktree is working on, as the Claude Code
+// status line shows it: the folder's branch (work/<numbers>-<words>) says which, GitHub (`gh`,
+// the person's own login, on the agent's machine) its title. Resolves { row, tab, issue } after
+// renaming its tab; throws an Error whose message a person can read. Sends nothing but the
+// issue's number, to GitHub.
+export async function issueName(a, words = {}) {
+  // The folder its program is in now (hc's foreground: an agent that moved into a worktree is
+  // there, while its terminal's own folder stays where it was started), else the terminal's.
+  const got = await hc(["get", a.address, "--json"]).catch(() => null);
+  let front = null;
+  try { front = got?.code === 0 ? JSON.parse(got.stdout).foreground?.cwd ?? null : null; } catch {}
+  const cwd = front || cwdOf(a);
+  if (!cwd) throw new Error("Herdr doesn't know which folder this is in.");
+  const on = a.address.includes("/") ? a.address.split("/")[0] : null;
+  const head = await exec("git", ["symbolic-ref", "-q", "--short", "HEAD"], { cwd, on, timeout: 10000 }).catch(() => null);
+  const branch = head?.code === 0 ? head.stdout.trim() : "";
+  const [n] = issueNumbers(branch);
+  if (!n) throw new Error(branch ? `Its branch, ${branch}, names no issue (work/<number>-<words> does).` : `Its folder, ${cwd}, isn't on a branch.`);
+  const r = await exec("gh", ["api", `repos/{owner}/{repo}/issues/${n}`, "--jq", ".title"], { cwd, on, timeout: 20000 })
+    .catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
+  const title = r.code === 0 ? r.stdout.trim() : "";
+  if (!title) throw new Error(`Couldn't read issue #${n}'s title: ${(r.stderr || "").trim().split("\n").pop() || "gh said nothing"}`);
+  const pair = issuePair(n, title, words);
+  run("tab.rename", { id: a.tab, name: pair.tab });
+  return { ...pair, issue: n };
 }
 
 const cwdOf = (a) => panes().find((p) => p.terminal === a.address)?.cwd ?? null;

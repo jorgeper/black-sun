@@ -84,7 +84,7 @@ Do this on each computer, including after updating an existing install: hotkeys 
 
 - An agent's sidebar row and its tab show the same name, in kebab-case (`fix-login-bug`): up to 5 words on the row, 2–3 on the tab. They come from the agent's own title; one too long for the tab is shortened by Claude Haiku.
 - A just-started agent reads `<new>` until it says what it's doing.
-- **Rename** (⌘R or F2; ⇧F2 for the space) opens a small dialog that keeps the name in kebab-case as you type; double-clicking a tab does the same. **Auto-name** (⌘⇧R) names an agent after what its session is doing now. **Auto-name all** (⌘⇧A) does every agent at once. Automatic names never replace one you typed.
+- **Rename** (⌘R or F2; ⇧F2 for the space) opens a small dialog that keeps the name in kebab-case as you type; double-clicking a tab does the same. **Auto-name** (⌘⇧R) names an agent after what its session is doing now. **Auto-name all** (⌘⇧A) does every agent at once. **Name after issue**, in an agent's right-click menu, is kept per agent: its name becomes the number and title of the GitHub issue its worktree is working on (`180-deep-security-review`), read from a branch named `work/<number>-<words>` as the Claude Code status line does; **Stop naming after issue** gives it its own title back. Automatic names never replace one you typed.
 
 ### Skills, MCP servers and usage
 
@@ -96,7 +96,7 @@ A row near the bottom of the sidebar holds three things side by side: **Skills N
 
 ### Menus and hotkeys
 
-- **Right-click an agent:** Rename, Flag or Unflag agent, Auto-name, Auto-name all, Open in Finder, Add to (or Remove from) grid view, and Close (the whole tab when the agent is alone in it, otherwise just its pane).
+- **Right-click an agent:** Rename, Flag or Unflag agent, Auto-name, Auto-name all, Name after issue (or Stop naming after issue), Open in Finder, Add to (or Remove from) grid view, and Close (the whole tab when the agent is alone in it, otherwise just its pane).
 - **Right-click a space:** New space, Add to space (both open the "new" dialog), Rename, worktrees, add all of its terminals to grid view, a row of the palette's colors that tags the space (its name takes the color; the hollow square clears it), and Remove.
 
 | Hotkey | Does |
@@ -150,7 +150,7 @@ The rest is Herdr's own: panes as cards (with square corners here), Files and Ch
 | `side-by-side` | Grid view: the Grid and Arrange buttons at the end of the tab bar, the bar above the grid with a tab per terminal, each card's title bar when titles are on each card, and the arrange view. |
 | `spaces-tree` | Herdr's spaces list with each space in a box, its agents and plain terminals inside. The focused one is tinted in the highlight color. Each agent row shows the ⌘-number of its tab and, at its right end, its status character or how long it has been resting. Each agent gets two names from the same title, in kebab-case: up to 5 words on its sidebar row, 2–3 on its tab (the Agents list shows the tab's). A just-started agent shows `<new>` in both until it says what it's doing. Right-click an agent for **Rename** (⌘R, F2), **Auto-name** (⌘⇧R), which names both after what its session is doing now, or **Auto-name all** (⌘⇧A) for every agent at once. A name you type shows in both. **Open in Finder** (⌘⇧F) shows the folder the agent is in. |
 | `agents-list` | Herdr's Agents list, behind the sidebar's Spaces \| Agents switch. In layouts without the switch, a chevron in its header folds it down to the header. |
-| `sidebar-menu` | The sidebar's right-click menus, drawn like Herdr's own. An agent's: Rename, Flag or Unflag agent, Auto-name, Auto-name all, Open in Finder, grid view, Archive, Close. A space's: New space, Add to space, Rename, worktrees, grid view, Show or Hide archived, its tag (by color), Remove. Also the menu behind a space's sort button. |
+| `sidebar-menu` | The sidebar's right-click menus, drawn like Herdr's own. An agent's: Rename, Flag or Unflag agent, Auto-name, Auto-name all, Name after issue, Open in Finder, grid view, Archive, Close. A space's: New space, Add to space, Rename, worktrees, grid view, Show or Hide archived, its tag (by color), Remove. Also the menu behind a space's sort button. |
 | `black-sun-settings` | The settings window behind the Spaces header's gear. Themes, color palettes and space tags are chosen and made here. |
 | `weekly-usage` | Limits used: Claude, Fable and Codex for the week, Copilot's premium requests for the month. Percentages in the tools row, and bars with time to reset underneath when opened. |
 
