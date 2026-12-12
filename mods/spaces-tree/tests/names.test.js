@@ -1,7 +1,7 @@
 // Run: node --test mods/spaces-tree/tests/*.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { telling, syncTargets, shortTitle, claudeExcerpt, codexExcerpt, cleanTitle, namePair, rowLabel, nameable, issueNumbers, issuePair, issueNamed, NEW } from "../names.js";
+import { telling, syncTargets, shortTitle, claudeExcerpt, codexExcerpt, cleanTitle, namePair, rowLabel, nameable, issueNumbers, issuePair, issueNamed, sessionFolder, NEW } from "../names.js";
 
 const claude = { key: "claude", name: "Claude Code" };
 const ag = (o) => ({ address: "t1", tab: "tab1", title: "", program: claude, ...o });
@@ -144,6 +144,22 @@ test("issueNumbers: the numbers a work/ branch starts with, none for any other b
   assert.deepEqual(issueNumbers("work/themes"), []);
   assert.deepEqual(issueNumbers("180-security-review"), []);
   assert.deepEqual(issueNumbers(null), []);
+});
+
+test("sessionFolder: where Claude says the session a terminal shows is now", () => {
+  const moved = { pid: 10, cwd: "/Users/me/app-work/180-review", name: "app-a1" };
+  const parked = { pid: 20, cwd: "/Users/me/app-work/210-design", name: "app-b4", parkedJobId: "j1" };
+  const shown = { pid: 30, cwd: "/Users/me/app-work/215-lines", name: "toolbar proposal", updatedAt: 9 };
+  const older = { pid: 31, cwd: "/Users/me/elsewhere", name: "toolbar proposal", updatedAt: 3 };
+  const all = [moved, parked, older, shown];
+  // Its own session, wherever that has moved to.
+  assert.equal(sessionFolder(all, { pid: 10, title: "toolbar proposal" }), "/Users/me/app-work/180-review");
+  // Put in the background: the session the terminal's title names, the newest of them.
+  assert.equal(sessionFolder(all, { pid: 20, title: "✳ toolbar proposal" }), "/Users/me/app-work/215-lines");
+  assert.equal(sessionFolder(all, { pid: 20, title: "something else" }), "/Users/me/app-work/210-design");
+  assert.equal(sessionFolder(all, { pid: 99, title: "toolbar proposal" }), "/Users/me/app-work/215-lines");
+  assert.equal(sessionFolder(all, { pid: 99, title: "zsh" }), null);
+  assert.equal(sessionFolder(null, { pid: 10 }), null);
 });
 
 test("issuePair: the issue's number and its title's first words, a row name (5 words) and a tab name (3)", () => {

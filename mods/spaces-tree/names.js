@@ -188,6 +188,21 @@ export function issueNumbers(branch) {
   return m ? m[1].match(/\d+/g) : [];
 }
 
+// The folder the Claude Code session shown in a terminal is in now, from Claude's own session
+// records (~/.claude/sessions/<pid>.json: { pid, cwd, name, parkedJobId?, updatedAt? }), which
+// follow the session into a worktree as its status line does; null when none tells. `pid`: the
+// terminal's program; `title`: the terminal's title. That program's own session, unless it was
+// put in the background (parkedJobId) and the terminal now shows another: then the session
+// named as the title reads (the newest of them), else its own all the same.
+export function sessionFolder(sessions, { pid = null, title = "" } = {}) {
+  const list = (sessions ?? []).filter((s) => s && typeof s.cwd === "string" && s.cwd);
+  const own = pid == null ? null : list.find((s) => s.pid === pid) ?? null;
+  if (own && !own.parkedJobId) return own.cwd;
+  const name = clean(title);
+  const named = name ? list.filter((s) => s.name === name).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0] : null;
+  return (named ?? own)?.cwd ?? null;
+}
+
 // "Name after issue": issue `n`'s title as { row, tab }, each the number then the title's first
 // words (what comes before a ": " when there is one), in kebab-case: "180-deep-security-review".
 export function issuePair(n, title, { rowWords = ROW_WORDS, tabWords = TAB_WORDS } = {}) {

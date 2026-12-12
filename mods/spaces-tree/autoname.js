@@ -8,7 +8,7 @@
 // was said (no tool output) to Anthropic. Writes nothing but the tab's name.
 import { exec, hc, readTextFile, home, agents, panes, run } from "herdr";
 import { readdir } from "fs/promises";
-import { claudeExcerpt, codexExcerpt, cleanTitle, shortTitle, namePair, namePrompt, shortenPrompt, TAB_WORDS, issueNumbers, issuePair } from "./names.js";
+import { claudeExcerpt, codexExcerpt, cleanTitle, shortTitle, namePair, namePrompt, shortenPrompt, TAB_WORDS, issueNumbers, issuePair, sessionFolder } from "./names.js";
 
 // The prompts (with black-sun's word limits) are names.js's namePrompt and shortenPrompt.
 
@@ -68,20 +68,30 @@ async function codexLog(cwd) {
   return null;
 }
 
+// Every Claude Code session record on a machine (~/.claude/sessions/*.json, never the .key files
+// beside them), parsed; none when they can't be read.
+async function claudeSessions(on) {
+  const r = await exec("sh", ["-c", 'for f in "$HOME"/.claude/sessions/*.json; do [ -f "$f" ] && cat "$f" && printf "\\n\\036\\n"; done'], { on, timeout: 15000 }).catch(() => null);
+  if (!r || r.code !== 0) return [];
+  return r.stdout.split("\x1e").map((t) => { try { return JSON.parse(t); } catch { return null; } }).filter(Boolean);
+}
+
 // Name after issue: names `a` after the issue its worktree is working on, as the Claude Code
 // status line shows it: the folder's branch (work/<numbers>-<words>) says which, GitHub (`gh`,
 // the person's own login, on the agent's machine) its title. Resolves { row, tab, issue } after
 // renaming its tab; throws an Error whose message a person can read. Sends nothing but the
 // issue's number, to GitHub.
 export async function issueName(a, words = {}) {
-  // The folder its program is in now (hc's foreground: an agent that moved into a worktree is
-  // there, while its terminal's own folder stays where it was started), else the terminal's.
+  // The folder its session is in now, as Claude Code's own session records say (names.js
+  // sessionFolder): a session that moved into a worktree, or a background session the terminal
+  // shows, is not where the terminal's program was started. Else that program's folder (hc's
+  // foreground), else the terminal's.
+  const on = a.address.includes("/") ? a.address.split("/")[0] : null;
   const got = await hc(["get", a.address, "--json"]).catch(() => null);
   let front = null;
-  try { front = got?.code === 0 ? JSON.parse(got.stdout).foreground?.cwd ?? null : null; } catch {}
-  const cwd = front || cwdOf(a);
+  try { front = got?.code === 0 ? JSON.parse(got.stdout).foreground ?? null : null; } catch {}
+  const cwd = sessionFolder(await claudeSessions(on), { pid: front?.pid ?? null, title: a.title }) || front?.cwd || cwdOf(a);
   if (!cwd) throw new Error("Herdr doesn't know which folder this is in.");
-  const on = a.address.includes("/") ? a.address.split("/")[0] : null;
   const head = await exec("git", ["symbolic-ref", "-q", "--short", "HEAD"], { cwd, on, timeout: 10000 }).catch(() => null);
   const branch = head?.code === 0 ? head.stdout.trim() : "";
   const [n] = issueNumbers(branch);
